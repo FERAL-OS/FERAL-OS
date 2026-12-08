@@ -1,0 +1,13 @@
+services:
+  feral-builder:
+    build: .
+    restart: unless-stopped
+    # leave some of the server for everything else
+    cpus: 8
+    environment:
+      QUIET: ${QUIET:-21600}
+    volumes:
+      - work:/work
+      - /mnt/pool/feral-builds:/out
+volumes:
+  work:
