@@ -1,7 +1,7 @@
 
 <img width="463" height="110" alt="feralos-boot_logo" src="https://github.com/user-attachments/assets/a2b9f4bf-18a5-4c85-834b-86e5d3a0cbdd" />
 
-# feral OS 🐾
+# Feral OS 🐾
 
 **Assigned feral at boot.**
 
