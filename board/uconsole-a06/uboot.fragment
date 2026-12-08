@@ -1,0 +1,3 @@
+# the boot script records update attempts on the FAT partition
+CONFIG_FAT_WRITE=y
+CONFIG_CMD_FAT=y

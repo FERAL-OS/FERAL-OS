@@ -1,0 +1,31 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Look for a newer release once a day. It never installs anything itself.
+[ "$1" = start ] || exit 0
+
+# "update on boot": check now, so the answer is there at the login prompt
+if [ -f /etc/feral-update-on-boot ] && [ -f /etc/wifi.conf ]; then
+    printf 'Checking for updates: '
+    for _ in $(seq 20); do
+        ip -4 addr show wlan0 2>/dev/null | grep -q inet && break
+        sleep 1
+    done
+    if ! timeout 15 update check -q; then
+        echo "could not check"
+    elif [ -f /run/feral-update ]; then
+        echo "there is a newer version"
+    else
+        echo "up to date"
+    fi
+fi
+
+(
+    sleep 30
+    while :; do
+        if [ -f /etc/wifi.conf ] && [ ! -f /etc/feral-no-update-check ]; then
+            if update check -q; then sleep 86400; else sleep 300; fi
+        else
+            sleep 300
+        fi
+    done
+) >/dev/null 2>&1 &

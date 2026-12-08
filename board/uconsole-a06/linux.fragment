@@ -24,3 +24,6 @@ CONFIG_PINCTRL_AXP209=y
 CONFIG_CFG80211=m
 CONFIG_BRCMFMAC=m
 CONFIG_BRCMFMAC_SDIO=y
+
+# keeps settings across updates (/etc/init.d/S00data)
+CONFIG_OVERLAY_FS=y

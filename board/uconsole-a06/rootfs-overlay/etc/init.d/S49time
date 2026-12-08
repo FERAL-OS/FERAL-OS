@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Set the clock once there is a network.
+case "$1" in
+    start) [ -f /etc/wifi.conf ] && ntpd -p pool.ntp.org ;;
+    stop) killall ntpd 2>/dev/null ;;
+    restart) "$0" stop; "$0" start ;;
+esac
+exit 0

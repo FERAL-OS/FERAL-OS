@@ -1,4 +1,11 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-BOARD_DIR=$(dirname "$0")
-install -m 0644 -D "$BOARD_DIR/extlinux.conf" "$BINARIES_DIR/extlinux/extlinux.conf"
+mkdir -p "$TARGET_DIR/data"
+install -m 0644 "$(dirname "$0")/wpa_supplicant.conf.example" "$BINARIES_DIR/"
+# which version this is, so that update can tell what is newer
+{
+    echo "commit=$(git -C "$BR2_EXTERNAL_FERAL_PATH" rev-parse HEAD 2>/dev/null || echo unknown)"
+    echo "built=$(date -u +%s)"
+} > "$TARGET_DIR/etc/feral-release"
+# an empty data partition for a freshly flashed card
+"$HOST_DIR/sbin/mkfs.ext4" -q -F -L data "$BINARIES_DIR/data.ext4" 256M

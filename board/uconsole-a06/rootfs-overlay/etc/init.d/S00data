@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Keep changes to /etc, and all of /root, on the data partition.
+[ "$1" = start ] || exit 0
+. /usr/lib/feral/slots.sh
+mount -t ext4 "$(feral_disk)6" /data || { echo "No data partition: settings will not survive updates"; exit 0; }
+mkdir -p /data/etc /data/work
+mount -t overlay overlay -o lowerdir=/etc,upperdir=/data/etc,workdir=/data/work /etc
+[ -d /data/root ] || cp -a /root /data/root
+mount -o bind /data/root /root

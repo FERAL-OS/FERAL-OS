@@ -1,0 +1,18 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Reaching here means this system boots: keep it, or note a failed update.
+[ "$1" = start ] || exit 0
+. /usr/lib/feral/slots.sh
+now=$(feral_slot)
+m=$(mktemp -d)
+mount -t vfat -o ro "$(feral_disk)3" "$m" || exit 0
+try=$(slot_get "$m/slot.env" try)
+tried=$(slot_get "$m/slot.env" tried)
+umount "$m"
+rmdir "$m"
+if [ "$try" = "$now" ]; then
+    slot_set "$now" none && echo "Update installed: now on system $now"
+elif [ "${try:-none}" != none ] && [ "$tried" = 1 ]; then
+    echo "The last update did not boot, still on system $now" | tee /run/feral-update-failed
+    slot_set "$now" none
+fi

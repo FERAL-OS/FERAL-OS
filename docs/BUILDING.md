@@ -52,9 +52,33 @@ commit it.
 
 feral OS runs from the SD card. The A-06 core used for development has no eMMC.
 
-`extlinux.conf` finds the root partition by PARTUUID, which is set in
-`genimage.cfg`, so the SD card's `mmcblk` number does not matter. On the
-development unit it shows up as `mmcblk2`.
+## Card layout
+
+| Partition | What it holds |
+| --- | --- |
+| 3 | boot script (`boot.cmd`) and `slot.env` |
+| 4 | system A, including its kernel |
+| 5 | system B, empty until the first update |
+| 6 | data: your changes to `/etc`, and `/root` |
+
+## WiFi
+
+Type `wifi` on the device, or set it up from a PC: on the card's boot partition,
+fill in `wpa_supplicant.conf.example` and rename it to `wpa_supplicant.conf`. At
+the next boot the file is moved off that partition.
+
+## Updates
+
+`update` writes the newest release into whichever system is not running, then
+`reboot` switches to it. If the new one does not finish booting, power cycle and
+the old one comes back. `update --snapshot` takes untested builds too.
+
+PAW checks for releases once a day when WiFi is set up. `update on boot` also
+checks while booting, and `update off` stops all checking.
+Updates are checked against a SHA-256 sum but are not signed yet.
+
+Updates never change the bootloader or the boot script. Changes to those need
+the card flashing again.
 
 ## Boot log
 

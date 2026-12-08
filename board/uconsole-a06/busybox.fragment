@@ -1,0 +1,2 @@
+# set the clock over the network, needed to check HTTPS certificates
+CONFIG_NTPD=y

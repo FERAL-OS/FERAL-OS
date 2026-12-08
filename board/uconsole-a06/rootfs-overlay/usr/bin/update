@@ -1,0 +1,95 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Update feral OS from GitHub into the system slot that is not running.
+# usage: update               install the newest release
+#        update --snapshot    install the newest build, tested or not
+#        update check         only say whether there is something newer
+#        update on | off      daily check
+#        update on boot       also check while booting
+. "${LIB:-/usr/lib/feral/slots.sh}"
+API=${API:-https://api.github.com/repos/FERAL-OS/FERAL-OS}
+RELEASE=${RELEASE:-/etc/feral-release}
+NOTICE=${NOTICE:-/run/feral-update}
+OFF=${OFF:-/etc/feral-no-update-check}
+BOOT=${BOOT:-/etc/feral-update-on-boot}
+
+check_only= quiet= channel=release
+for a; do
+    case $a in
+        check) check_only=1 ;;
+        -q) quiet=1 ;;
+        --snapshot) channel=snapshot ;;
+        off) touch "$OFF"; rm -f "$BOOT" "$NOTICE"; echo "Update checks off"; exit 0 ;;
+        on)
+            rm -f "$OFF" "$BOOT"
+            if [ "$2" = boot ]; then
+                touch "$BOOT"; echo "Checking at boot and daily"
+            else
+                echo "Checking daily"
+            fi
+            exit 0 ;;
+        *) sed -n 's/^# \(usage\|       \)/\1/p' "$0"; exit 1 ;;
+    esac
+done
+say() { [ -n "$quiet" ] || echo "$@"; }
+fail() { say "update: $*" >&2; exit 1; }
+nothing() { rm -f "$NOTICE"; say "$@"; exit 0; }
+
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+
+[ $channel = release ] && url=$API/releases/latest || url="$API/releases?per_page=20"
+code=$(curl -sSL --max-time 60 -o "$tmp/json" -w '%{http_code}' "$url") ||
+    fail "cannot reach GitHub"
+[ "$code" = 404 ] && nothing "No releases yet. Try: update --snapshot"
+[ "$code" = 200 ] || fail "GitHub said $code"
+
+pick='if type == "array" then map(select(.draft | not))[0] else . end'
+asset() {
+    jq -r "$pick | .assets[]? | select(.name == \"$1\") | .browser_download_url" "$tmp/json"
+}
+info_url=$(asset feral-update.txt)
+image_url=$(asset feral-update.img.xz)
+[ -n "$info_url" ] && [ -n "$image_url" ] || nothing "Nothing to update to yet"
+curl -fsSL --max-time 60 -o "$tmp/info" "$info_url" || fail "cannot download"
+
+new=$(slot_get "$tmp/info" built)
+sum=$(slot_get "$tmp/info" sha256)
+commit=$(slot_get "$tmp/info" commit | cut -c1-7)
+old=$(slot_get "$RELEASE" built)
+[ "$new" -gt "${old:-0}" ] 2>/dev/null || nothing "Up to date"
+
+if [ -n "$check_only" ]; then
+    flag=
+    [ $channel = snapshot ] && flag=" --snapshot"
+    echo "A newer feral OS is out ($commit). To install it: update$flag" > "$NOTICE"
+    say "$(cat "$NOTICE")"
+    exit 0
+fi
+
+now=$(feral_slot)
+case $now in
+    a) next=b part=5 ;;
+    b) next=a part=4 ;;
+    *) fail "cannot tell which system is running; flash the newest image first" ;;
+esac
+target=${TARGET:-$(feral_disk)$part}
+
+# from here the other slot is half written, so make sure it is not booted
+slot_set "$now" none || fail "cannot write to the boot partition"
+
+echo "Writing $commit to system $next. Keep it powered."
+mkfifo "$tmp/pipe"
+sha256sum < "$tmp/pipe" > "$tmp/sum" &
+hasher=$!
+curl -fL --progress-bar "$image_url" | tee "$tmp/pipe" |
+    { xz -dc || touch "$tmp/bad"; } | dd of="$target" bs=4M 2>/dev/null ||
+    touch "$tmp/bad"
+wait $hasher
+[ ! -e "$tmp/bad" ] || fail "download or write failed; nothing changed"
+[ "$(cut -d' ' -f1 "$tmp/sum")" = "$sum" ] || fail "checksum mismatch; nothing changed"
+sync
+
+slot_set "$now" $next || fail "cannot write to the boot partition"
+rm -f "$NOTICE"
+echo "Done. Type reboot to switch. If it fails to start, it comes back to this one."
