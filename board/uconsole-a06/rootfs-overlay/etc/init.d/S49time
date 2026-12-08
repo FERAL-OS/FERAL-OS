@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Set the clock once there is a network.
 case "$1" in
-    start) [ -f /etc/wifi.conf ] && ntpd -p pool.ntp.org ;;
+    start)
+        . /usr/lib/feral/log.sh
+        [ -f /etc/wifi.conf ] && ntpd -p pool.ntp.org && note "time: ntpd started"
+        ;;
     stop) killall ntpd 2>/dev/null ;;
     restart) "$0" stop; "$0" start ;;
 esac

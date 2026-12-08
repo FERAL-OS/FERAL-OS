@@ -3,6 +3,7 @@
 # Move a wpa_supplicant.conf left on the boot partition into /etc/wifi.conf.
 [ "$1" = start ] || exit 0
 . /usr/lib/feral/slots.sh
+. /usr/lib/feral/log.sh
 CONF=${CONF:-/etc/wifi.conf}
 m=$(mktemp -d)
 mount -t vfat "$(feral_disk)3" "$m" || exit 0
@@ -14,10 +15,10 @@ for f in "$m/wpa_supplicant.conf" "$m/wpa_supplicant.conf.txt"; do
         bom=$(printf '\357\273\277')
         if (umask 077; sed "1s/^$bom//; s/\r\$//" "$f" > "$CONF"); then
             rm -f "$f"
-            echo "Took WiFi settings from the boot partition"
+            say "Took WiFi settings from the boot partition"
         fi
     else
-        echo "$(basename "$f") has no network block, ignored"
+        say "$(basename "$f") has no network block, ignored"
     fi
     break
 done

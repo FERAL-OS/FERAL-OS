@@ -3,6 +3,7 @@
 # Reaching here means this system boots: keep it, or note a failed update.
 [ "$1" = start ] || exit 0
 . /usr/lib/feral/slots.sh
+. /usr/lib/feral/log.sh
 now=$(feral_slot)
 m=$(mktemp -d)
 mount -t vfat -o ro "$(feral_disk)3" "$m" || exit 0
@@ -11,8 +12,10 @@ tried=$(slot_get "$m/slot.env" tried)
 umount "$m"
 rmdir "$m"
 if [ "$try" = "$now" ]; then
-    slot_set "$now" none && echo "Update installed: now on system $now"
+    slot_set "$now" none && say "Update installed: now on system $now"
 elif [ "${try:-none}" != none ] && [ "$tried" = 1 ]; then
-    echo "The last update did not boot, still on system $now" | tee /run/feral-update-failed
+    msg="The last update did not boot, still on system $now"
+    say "$msg"
+    echo "$msg" > /run/feral-update-failed
     slot_set "$now" none
 fi

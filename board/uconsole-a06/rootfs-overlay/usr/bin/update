@@ -7,6 +7,7 @@
 #        update on | off      daily check
 #        update on boot       also check while booting
 . "${LIB:-/usr/lib/feral/slots.sh}"
+. "${LOGLIB:-/usr/lib/feral/log.sh}"
 API=${API:-https://api.github.com/repos/FERAL-OS/FERAL-OS}
 RELEASE=${RELEASE:-/etc/feral-release}
 NOTICE=${NOTICE:-/run/feral-update}
@@ -31,7 +32,8 @@ for a; do
         *) sed -n 's/^# \(usage\|       \)/\1/p' "$0"; exit 1 ;;
     esac
 done
-say() { [ -n "$quiet" ] || echo "$@"; }
+# everything goes in the log; -q only silences the screen
+say() { note "update: ${*#update: }"; [ -n "$quiet" ] || { paint "$*"; echo; }; }
 fail() { say "update: $*" >&2; exit 1; }
 nothing() { rm -f "$NOTICE"; say "$@"; exit 0; }
 
@@ -79,7 +81,7 @@ target=${TARGET:-$(feral_disk)$part}
 # from here the other slot is half written, so make sure it is not booted
 slot_set "$now" none || fail "cannot write to the boot partition"
 
-echo "Writing $commit to system $next. Keep it powered."
+say "Writing $commit to system $next. Keep it powered."
 mkfifo "$tmp/pipe"
 sha256sum < "$tmp/pipe" > "$tmp/sum" &
 hasher=$!
@@ -90,6 +92,9 @@ if [ -n "$picture_url" ] &&
     curl -fsSL --max-time 60 --max-filesize 4000000 -o "$tmp/picture.gz" "$picture_url" &&
     gzip -dc "$tmp/picture.gz" | head -c 4000000 > "$tmp/picture.ppm"; then
     picture=$tmp/picture.ppm
+    note "update: got the new version's picture"
+else
+    note "update: no new picture, using the installed one"
 fi
 
 # the loaf cat, if it is there, passes the download through and shows progress
@@ -106,4 +111,4 @@ sync
 
 slot_set "$now" $next || fail "cannot write to the boot partition"
 rm -f "$NOTICE"
-echo "Done. Type reboot to switch. If it fails to start, it comes back to this one."
+say "Done. Type reboot to switch. If it fails to start, it comes back to this one."

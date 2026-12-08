@@ -2,20 +2,24 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Join the network saved by the wifi command. The radio stays off until then.
 CONF=/etc/wifi.conf
+. /usr/lib/feral/log.sh
 
 start() {
-    [ -f "$CONF" ] || return 0
-    printf 'Starting wifi: '
+    [ -f "$CONF" ] || { note "wifi: not set up"; return 0; }
+    paint 'Starting wifi: '
     modprobe brcmfmac
     for _ in 1 2 3 4 5 6 7 8 9 10; do
         [ -e /sys/class/net/wlan0 ] && break
         sleep 1
     done
+    [ -e /sys/class/net/wlan0 ] || note "wifi: no wlan0 after 10 seconds"
     if wpa_supplicant -B -i wlan0 -c "$CONF" -P /run/wpa_supplicant.pid >/dev/null &&
         udhcpc -b -i wlan0 -p /run/udhcpc.wlan0.pid >/dev/null; then
-        echo OK
+        paint OK; echo
+        note "wifi: started"
     else
-        echo FAIL
+        paint FAIL; echo
+        note "wifi: failed to start"
     fi
 }
 

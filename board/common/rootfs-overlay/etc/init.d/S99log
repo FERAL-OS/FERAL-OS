@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Save the log again once everything has started, and when shutting down.
+. /usr/lib/feral/log.sh
+case "$1" in
+    start)
+        slot=$(sed -n 's/.*feral\.slot=\([ab]\).*/\1/p' /proc/cmdline)
+        commit=$(sed -n 's/^commit=//p' /etc/feral-release 2>/dev/null | cut -c1-7)
+        note "boot finished: system ${slot:-?}, build ${commit:-unknown}"
+        ;;
+    stop) note "shutting down" ;;
+    *) exit 0 ;;
+esac
+/etc/init.d/S02dmesg-save save

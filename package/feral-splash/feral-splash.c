@@ -160,6 +160,11 @@ int main(int argc, char **argv)
 
 	signal(SIGPIPE, SIG_IGN);
 	gfx = open_screen() && draw_image(argc > 2 ? argv[2] : IMAGE);
+	FILE *log = fopen("/dev/kmsg", "w");
+	if (log) {
+		fprintf(log, "feral: splash: %s\n", gfx ? "picture" : "text");
+		fclose(log);
+	}
 	if (!gfx)
 		fputs("\n   /\\_/\\\n"
 		      "  ( -.- )_______\n"

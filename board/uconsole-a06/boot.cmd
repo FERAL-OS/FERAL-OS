@@ -28,7 +28,7 @@ else
 fi
 echo "feral: booting system ${boot}"
 
-setenv bootargs earlycon=uart8250,mmio32,0xff1a0000 console=ttyS2,1500000n8 console=tty1 root=PARTUUID=${uuid} rw rootwait panic=10 feral.slot=${boot} fbcon=rotate:1 fbcon=logo-count:1 fbcon=logo-pos:center quiet video=HDMI-A-1:1920x1080@60
+setenv bootargs earlycon=uart8250,mmio32,0xff1a0000 console=ttyS2,1500000n8 console=tty1 root=PARTUUID=${uuid} rw rootwait panic=10 printk.devkmsg=on feral.slot=${boot} fbcon=rotate:1 fbcon=logo-count:1 fbcon=logo-pos:center quiet video=HDMI-A-1:1920x1080@60 vt.default_red=0,170,0,255,0,170,0,170,85,255,85,255,85,255,85,255 vt.default_grn=0,0,170,122,0,0,170,170,85,85,255,255,85,85,255,255 vt.default_blu=0,0,0,0,170,170,170,170,85,85,85,85,255,255,255,255
 
 load ${devtype} ${devnum}:${part} ${kernel_addr_r} /boot/Image
 load ${devtype} ${devnum}:${part} ${fdt_addr_r} /boot/rk3399-clockworkpi-a06.dtb

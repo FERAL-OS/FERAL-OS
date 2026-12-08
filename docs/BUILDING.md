@@ -100,9 +100,11 @@ the card flashing again.
 
 ## Boot log
 
-The init script `/etc/init.d/S02dmesg-save` saves the kernel log to `boot.log`
-on the FAT boot partition on every boot. Put the card in a PC to read it. This
-helps diagnose display or driver problems without a serial adapter.
+The FAT boot partition holds `boot.log` (this boot) and `boot.prev.log` (the one
+before). Put the card in a PC to read them. `boot.log` is saved early in boot,
+again once everything has started, and at shutdown, so it helps diagnose display
+or driver problems without a serial adapter. feral's own entries start with
+`feral:`; on the device, run `dmesg | grep feral:`.
 
 ## Upgrade path
 

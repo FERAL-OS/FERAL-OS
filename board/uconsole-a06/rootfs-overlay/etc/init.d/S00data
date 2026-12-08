@@ -3,6 +3,7 @@
 # Keep changes to /etc, and all of /root, on the data partition.
 [ "$1" = start ] || exit 0
 . /usr/lib/feral/slots.sh
+. /usr/lib/feral/log.sh
 part=$(feral_disk)6
 
 # grow the data partition to the end of the card (only does anything once)
@@ -15,14 +16,20 @@ grow() {
     # move the spare partition table to the real end of the card first
     sfdisk -q --no-reread --force --relocate gpt-bak-std "$disk" &&
         echo ', +' | sfdisk -q --no-reread --force -N 6 "$disk" &&
-        partx -u --nr 6 "$disk"
+        partx -u --nr 6 "$disk" ||
+        echo "Could not grow the data partition"
 }
-[ -e "$part" ] && grow
+if [ -e "$part" ]; then
+    out=$(grow 2>&1)
+    [ -z "$out" ] || { paint "$out"; echo; echo "$out" | while read -r l; do note "$l"; done; }
+fi
 
-mount -t ext4 "$part" /data || { echo "No data partition: settings will not survive updates"; exit 0; }
+mount -t ext4 "$part" /data || { say "No data partition: settings will not survive updates"; exit 0; }
 # also finishes the job if power was lost while growing
-resize2fs "$part" >/dev/null 2>&1
+out=$(resize2fs "$part" 2>&1) || note "resize2fs failed: $(echo "$out" | tail -n 1)"
 mkdir -p /data/etc /data/work
-mount -t overlay overlay -o lowerdir=/etc,upperdir=/data/etc,workdir=/data/work /etc
+mount -t overlay overlay -o lowerdir=/etc,upperdir=/data/etc,workdir=/data/work /etc ||
+    say "Could not keep /etc on the data partition"
 [ -d /data/root ] || cp -a /root /data/root
-mount -o bind /data/root /root
+mount -o bind /data/root /root || say "Could not keep /root on the data partition"
+note "data partition mounted, $(df -h /data | awk 'NR == 2 { print $2 " total, " $4 " free" }')"
