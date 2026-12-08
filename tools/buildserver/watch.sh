@@ -19,11 +19,12 @@ build() {
     echo "building $1"
     git -C "$WORK/feral" checkout -qf "$1" &&
     rm -rf "$WORK/output" &&
-    {
+    (
+        unset GITHUB_TOKEN
         make -C "$WORK/buildroot" O="$WORK/output" BR2_DL_DIR="$WORK/dl" \
             BR2_EXTERNAL="$WORK/feral" feral_uconsole_a06_defconfig &&
         make -C "$WORK/output" BR2_DL_DIR="$WORK/dl"
-    } > "$dir/build.log" 2>&1 &&
+    ) > "$dir/build.log" 2>&1 &&
     xz -T0 -c "$WORK/output/images/sdcard.img" > "$dir/feral.img.xz" &&
     (cd "$dir" && sha256sum feral.img.xz > SHA256SUMS)
 }
@@ -39,7 +40,15 @@ while :; do
         fi
         if [ "$head" != "$(cat "$WORK/built" 2>/dev/null)" ] &&
             [ $((now - $(cat "$WORK/since"))) -ge "$QUIET" ]; then
-            if build "$head"; then echo "done"; else echo "FAILED, see build.log"; fi
+            if build "$head"; then
+                echo "done"
+                if [ -n "$GITHUB_TOKEN" ]; then
+                    python3 "$WORK/feral/tools/buildserver/publish.py" "$dir" "$head" ||
+                        echo "publish FAILED"
+                fi
+            else
+                echo "FAILED, see build.log"
+            fi
             # a failed commit is not retried until main moves again
             echo "$head" > "$WORK/built"
             ls -1d "$OUT"/2* | head -n -"$KEEP" | xargs -r rm -rf

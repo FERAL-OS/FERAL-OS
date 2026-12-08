@@ -9,6 +9,8 @@ services:
       # seconds main must be quiet before a build (21600 = 6 hours)
       QUIET: "21600"
       HOME: /work
+      # fine-grained token that publishes snapshots. Never commit a real one.
+      GITHUB_TOKEN: ""
     volumes:
       - work:/work
       - /mnt/pool/feral-builds:/out
