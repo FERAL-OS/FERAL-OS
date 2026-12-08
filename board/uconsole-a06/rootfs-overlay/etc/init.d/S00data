@@ -3,7 +3,25 @@
 # Keep changes to /etc, and all of /root, on the data partition.
 [ "$1" = start ] || exit 0
 . /usr/lib/feral/slots.sh
-mount -t ext4 "$(feral_disk)6" /data || { echo "No data partition: settings will not survive updates"; exit 0; }
+part=$(feral_disk)6
+
+# grow the data partition to the end of the card (only does anything once)
+grow() {
+    disk=${part%p6}
+    sys=/sys/class/block/${part##*/}
+    free=$(($(cat "/sys/class/block/${disk##*/}/size") - $(cat $sys/start) - $(cat $sys/size)))
+    [ "$free" -gt 32768 ] || return 0
+    echo "Growing the data partition to fill the card"
+    # move the spare partition table to the real end of the card first
+    sfdisk -q --no-reread --force --relocate gpt-bak-std "$disk" &&
+        echo ', +' | sfdisk -q --no-reread --force -N 6 "$disk" &&
+        partx -u --nr 6 "$disk"
+}
+[ -e "$part" ] && grow
+
+mount -t ext4 "$part" /data || { echo "No data partition: settings will not survive updates"; exit 0; }
+# also finishes the job if power was lost while growing
+resize2fs "$part" >/dev/null 2>&1
 mkdir -p /data/etc /data/work
 mount -t overlay overlay -o lowerdir=/etc,upperdir=/data/etc,workdir=/data/work /etc
 [ -d /data/root ] || cp -a /root /data/root
