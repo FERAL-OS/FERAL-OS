@@ -26,6 +26,10 @@ The first release, **Ferax** (0.1.1.x), targets PAW (Peripheral Access Workstati
 
 A [panel driver](https://github.com/FERAL-OS/uconsole-a06-cwu50-driver) for the newer CWU50 screen is built into feral OS.
 
+## SD card
+
+16GB is the minimum recommended size.
+
 ## Roadmap
 
 Subject to change. Ferax is expected in late December 2026.

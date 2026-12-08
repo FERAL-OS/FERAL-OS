@@ -64,9 +64,9 @@ feral OS runs from the SD card. The A-06 core used for development has no eMMC.
 | 5 | system B, empty until the first update |
 | 6 | data: your changes to `/etc`, and `/root` |
 
-The two system slots are 2GB each, so use a card of 8GB or more. The data
-partition grows to fill the rest of the card on first boot. Slot sizes are fixed
-when the card is flashed.
+The two system slots are 2GB each, and 16GB is the minimum recommended card
+size. The data partition grows to fill the rest of the card on first boot. Slot
+sizes are fixed when the card is flashed.
 
 ## WiFi
 
