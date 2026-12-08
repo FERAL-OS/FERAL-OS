@@ -77,6 +77,17 @@ PAW checks for releases once a day when WiFi is set up. `update on boot` also
 checks while booting, and `update off` stops all checking.
 Updates are checked against a SHA-256 sum but are not signed yet.
 
+While updating, the device shows the picture belonging to the version it is
+installing. To change it for the next release, replace
+`package/feral-splash/update.png` with any PNG and commit it. It is shrunk to
+fit 960x540; keep the bottom 70 pixels clear for the progress bar. After
+changing it in a local build, run `make feral-splash-rebuild all`.
+
+The boot logo works the same way: replace `board/common/boot-logo.png`. It is
+shown at its real size, so keep it smaller than 1280x720, on a solid black
+background (not transparent), and it is reduced to 224 colours. After changing
+it in a local build, run `make linux-rebuild all`.
+
 Updates never change the bootloader or the boot script. Changes to those need
 the card flashing again.
 

@@ -55,6 +55,7 @@ curl -fsSL --max-time 60 -o "$tmp/info" "$info_url" || fail "cannot download"
 
 new=$(slot_get "$tmp/info" built)
 sum=$(slot_get "$tmp/info" sha256)
+size=$(slot_get "$tmp/info" size)
 commit=$(slot_get "$tmp/info" commit | cut -c1-7)
 old=$(slot_get "$RELEASE" built)
 [ "$new" -gt "${old:-0}" ] 2>/dev/null || nothing "Up to date"
@@ -82,7 +83,20 @@ echo "Writing $commit to system $next. Keep it powered."
 mkfifo "$tmp/pipe"
 sha256sum < "$tmp/pipe" > "$tmp/sum" &
 hasher=$!
-curl -fL --progress-bar "$image_url" | tee "$tmp/pipe" |
+# show the new version's own picture; without one, the installed one is used
+picture=
+picture_url=$(asset feral-update.ppm.gz)
+if [ -n "$picture_url" ] &&
+    curl -fsSL --max-time 60 --max-filesize 4000000 -o "$tmp/picture.gz" "$picture_url" &&
+    gzip -dc "$tmp/picture.gz" | head -c 4000000 > "$tmp/picture.ppm"; then
+    picture=$tmp/picture.ppm
+fi
+
+# the loaf cat, if it is there, passes the download through and shows progress
+show() {
+    if command -v feral-splash >/dev/null; then feral-splash "${size:-0}" ${picture:+"$picture"}; else cat; fi
+}
+curl -fsSL "$image_url" | show | tee "$tmp/pipe" |
     { xz -dc || touch "$tmp/bad"; } | dd of="$target" bs=4M 2>/dev/null ||
     touch "$tmp/bad"
 wait $hasher

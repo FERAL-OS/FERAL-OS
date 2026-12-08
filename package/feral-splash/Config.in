@@ -1,0 +1,4 @@
+config BR2_PACKAGE_FERAL_SPLASH
+	bool "feral-splash"
+	help
+	  The loaf cat and progress bar shown while updating.
