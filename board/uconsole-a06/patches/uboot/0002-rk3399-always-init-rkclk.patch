@@ -8,16 +8,15 @@ which does not involve SPL phase.
 Signed-off-by: Piotr Szczepanik <piter75@gmail.com>
 
 diff --git a/drivers/clk/rockchip/clk_rk3399.c b/drivers/clk/rockchip/clk_rk3399.c
+index 6e87db18..60026b8e 100644
 --- a/drivers/clk/rockchip/clk_rk3399.c
 +++ b/drivers/clk/rockchip/clk_rk3399.c
 @@ -1472,7 +1472,7 @@ static int rk3399_clk_probe(struct udevice *dev)
- 		if (!(gd->spl_handoff))
- 			init_clocks = true;
  	}
  #endif
-
+ 
 -	if (init_clocks)
 +	if (init_clocks || 1 == 1)
  		rkclk_init(priv->cru);
-
+ 
  	return 0;
