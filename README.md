@@ -2,7 +2,7 @@
 
 **Assigned feral at boot.**
 
-feral OS is a very lightweight, terminal-based, offline-first Linux distribution with an optional UI, built with Buildroot. It is the operating system for [FERAL](https://github.com/FERAL-OS) (Field Expedient Reconnaissance and Analysis Laboratory) devices.
+feral OS is a lightweight, hybrid terminal-based, offline-first Linux distribution with an optional UI, built with Buildroot. It is the operating system for [FERAL](https://github.com/FERAL-OS) (Field Expedient Reconnaissance and Analysis Laboratory) devices.
 
 feral OS is not intended to be a commercial product.
 
@@ -19,7 +19,7 @@ Early and in progress. There is nothing to download or build yet.
 
 The first release, **Ferax** (0.1.1.x), targets PAW (Peripheral Access Workstation) on the ClockworkPi uConsole with the A-06 core.
 
-The [panel driver](https://github.com/FERAL-OS/uconsole-a06-cwu50-driver) for the newer CWU50 screen will be built into feral OS.
+Z.A Whyman's [panel driver](https://github.com/FERAL-OS/uconsole-a06-cwu50-driver) for the newer CWU50 screen will be built into feral OS.
 
 ## Roadmap
 
