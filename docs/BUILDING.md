@@ -42,8 +42,11 @@ Do not write to the wrong device. Double-check with `lsblk` before running dd.
 
 ## Root password
 
-The build does not set a root password, so you can log in as `root` with no
-password. To set one, run `make menuconfig`, go to
+Log in as `root` with the password `feral`. This is public, so SSH stays off
+until you change it: run `passwd` on the device, then reboot. The new password
+survives updates.
+
+To build with your own password instead, run `make menuconfig`, go to
 `System configuration > Root password`, then rebuild (`make`). Buildroot keeps
 what you type in its `.config`, as plain text unless you enter a hash. Never
 commit it.

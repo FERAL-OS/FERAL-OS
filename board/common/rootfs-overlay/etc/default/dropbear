@@ -1,0 +1,5 @@
+# read by S50dropbear. No SSH while the password is the public default.
+if [ "$1" != stop ] && /usr/lib/feral/default-password; then
+    echo "SSH is off until the root password is changed"
+    exit 0
+fi
