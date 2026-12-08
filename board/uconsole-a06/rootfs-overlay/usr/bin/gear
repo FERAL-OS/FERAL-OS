@@ -2,34 +2,84 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # feral OS power gears for the uConsole A06 (RK3399).
 # Gear settings follow the ClockworkPi DevTerm A06 gearbox.
-# usage: gear        show current state
-#        gear 1-6    change gear
+# usage: gear        show the current gear
+#        gear 1-6    change gear (or eepy, loaf, zoomies)
+#        gear help   list the gears
 SYS=${SYS:-/sys}
 CPU=$SYS/devices/system/cpu
 GPU=$SYS/devices/platform/ff9a0000.gpu/devfreq/ff9a0000.gpu
 
+# little cores, little kHz, big cores, big kHz, GPU Hz
+settings() {
+	case "$1" in
+	1) echo 1 600000  0 0       200000000 ;;
+	2) echo 2 800000  0 0       200000000 ;;
+	3) echo 4 1008000 0 0       400000000 ;;
+	4) echo 0 0       2 1008000 400000000 ;;
+	5) echo 0 0       2 1200000 400000000 ;;
+	6) echo 4 1416000 2 1800000 800000000 ;;
+	esac
+}
+
+usage() {
+	cat <<END
+usage: gear [1-6 | eepy | loaf | zoomies | help]
+
+gear  cores             max MHz    GPU MHz
+1     1 little          600        200      eepy
+2     2 little          800        200
+3     4 little          1008       400      loaf
+4     2 big             1008       400
+5     2 big             1200       400
+6     4 little + 2 big  1416/1800  800      zoomies
+
+little = slower, saves battery. big = fast.
+END
+}
+
+online() { [ "$(cat $CPU/cpu$1/online 2>/dev/null || echo 1)" = 1 ]; }
+max() { cat $CPU/cpu$1/cpufreq/scaling_max_freq 2>/dev/null || echo 0; }
+
+# which gear matches the cores and speeds right now
+current() {
+	l=0 lf=0 b=0 bf=0
+	for n in 0 1 2 3; do online $n && { l=$((l + 1)); lf=$(max $n); }; done
+	for n in 4 5; do online $n && { b=$((b + 1)); bf=$(max $n); }; done
+	for g in 1 2 3 4 5 6; do
+		set -- $(settings $g)
+		[ "$l $lf $b $bf" = "$1 $2 $3 $4" ] && { echo $g; return; }
+	done
+	echo custom
+}
+
 show() {
+	g=$(current)
+	case $g in
+	1) g="1 (eepy)" ;;
+	3) g="3 (loaf)" ;;
+	6) g="6 (zoomies)" ;;
+	esac
+	echo "gear $g"
 	for n in 0 1 2 3 4 5; do
-		if [ "$(cat $CPU/cpu$n/online 2>/dev/null || echo 1)" = 1 ]; then
-			f=$(cat $CPU/cpu$n/cpufreq/scaling_max_freq 2>/dev/null)
-			echo "cpu$n  up to $((${f:-0} / 1000)) MHz"
+		[ $n -lt 4 ] && kind=little || kind="big   "
+		if online $n; then
+			echo "cpu$n  $kind  up to $(($(max $n) / 1000)) MHz"
 		else
-			echo "cpu$n  off"
+			echo "cpu$n  $kind  off"
 		fi
 	done
 }
 
-# little cores, little kHz, big cores, big kHz, GPU Hz
 case "$1" in
 "") show; exit 0 ;;
-1) set -- 1 600000  0 0       200000000 ;;
-2) set -- 2 800000  0 0       200000000 ;;
-3) set -- 4 1008000 0 0       400000000 ;;
-4) set -- 0 0       2 1008000 400000000 ;;
-5) set -- 0 0       2 1200000 400000000 ;;
-6) set -- 4 1416000 2 1800000 800000000 ;;
-*) echo "usage: gear [1-6]" >&2; exit 1 ;;
+help | -h | --help) usage; exit 0 ;;
+eepy) want=1 ;;
+loaf) want=3 ;;
+zoomies) want=6 ;;
+[1-6]) want=$1 ;;
+*) usage >&2; exit 1 ;;
 esac
+set -- $(settings $want)
 
 [ -w $CPU/cpu1/online ] || { echo "gear: run as root" >&2; exit 1; }
 
