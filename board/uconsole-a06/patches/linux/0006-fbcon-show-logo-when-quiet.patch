@@ -1,0 +1,16 @@
+fbcon: show the boot logo even with "quiet"
+
+feral boots quietly but still wants its logo on screen.
+
+--- a/drivers/video/fbdev/core/fbcon.c	2026-12-08 22:38:59.283516133 +0000
++++ b/drivers/video/fbdev/core/fbcon.c	2026-12-08 22:38:59.344936479 +0000
+@@ -1021,9 +1021,6 @@
+ 
+ 	info = fbcon_info_from_console(vc->vc_num);
+ 
+-	if (logo_shown < 0 && console_loglevel <= CONSOLE_LOGLEVEL_QUIET)
+-		logo_shown = FBCON_LOGO_DONTSHOW;
+-
+ 	if (vc != svc || logo_shown == FBCON_LOGO_DONTSHOW ||
+ 	    (info->fix.type == FB_TYPE_TEXT))
+ 		logo = 0;
