@@ -15,11 +15,13 @@ feral OS is not intended to be a commercial product.
 
 ## Status
 
-Early and in progress. There is nothing to download or build yet.
+Early and in progress. As of 8 December 2026, feral OS boots to a login prompt on the uConsole A-06, on both the built-in screen and HDMI.
+
+There is nothing to download yet, but you can [build it from source](docs/BUILDING.md).
 
 The first release, **Ferax** (0.1.1.x), targets PAW (Peripheral Access Workstation) on the ClockworkPi uConsole with the A-06 core.
 
-Z.A Whyman's [panel driver](https://github.com/FERAL-OS/uconsole-a06-cwu50-driver) for the newer CWU50 screen will be built into feral OS.
+Z.A Whyman's [panel driver](https://github.com/FERAL-OS/uconsole-a06-cwu50-driver) for the newer CWU50 screen is built into feral OS.
 
 ## Roadmap
 
