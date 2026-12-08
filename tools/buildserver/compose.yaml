@@ -1,6 +1,14 @@
+# feral OS build server. This file is all the server needs.
 services:
   feral-builder:
-    build: .
+    build:
+      dockerfile_inline: |
+        FROM debian:trixie
+        RUN apt-get update && apt-get install -y --no-install-recommends \
+            build-essential git ca-certificates wget file bc cpio rsync unzip \
+            bzip2 xz-utils perl python3 python3-dev swig flex bison libssl-dev
+        RUN useradd -m -u 568 builder && mkdir /work /out && chown builder /work /out
+        USER builder
     restart: unless-stopped
     # leave some of the server for everything else
     cpus: 8
@@ -9,5 +17,15 @@ services:
     volumes:
       - work:/work
       - /mnt/pool/feral-builds:/out
+    # gets the latest watch.sh from the repo, then runs a copy of it
+    command:
+      - sh
+      - -c
+      - |
+        [ -d /work/feral/.git ] ||
+          git clone https://github.com/FERAL-OS/FERAL-OS.git /work/feral || exit 1
+        git -C /work/feral fetch -q origin main &&
+        git -C /work/feral show FETCH_HEAD:tools/buildserver/watch.sh > /tmp/watch.sh &&
+        exec sh /tmp/watch.sh
 volumes:
   work:
