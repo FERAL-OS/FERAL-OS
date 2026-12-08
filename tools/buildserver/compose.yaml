@@ -5,15 +5,18 @@ services:
     restart: unless-stopped
     # leave some of the server for everything else
     cpus: 8
+    # holds GITHUB_TOKEN=... to publish snapshots. Never commit the token.
+    env_file:
+      - /mnt/pool/Apps/FERAL-Builder/feral-builder.env
     environment:
       # seconds main must be quiet before a build (21600 = 6 hours)
       QUIET: "21600"
       HOME: /work
-      # fine-grained token that publishes snapshots. Never commit a real one.
-      GITHUB_TOKEN: ""
+      # how often to check GitHub, in seconds
+      POLL: "60"
     volumes:
       - work:/work
-      - /mnt/pool/feral-builds:/out
+      - /mnt/pool/Apps/FERAL-Builder/Releases:/out
     # installs the tools, then runs the repo's watch.sh as an ordinary user
     command:
       - sh

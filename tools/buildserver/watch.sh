@@ -1,5 +1,6 @@
 #!/bin/sh
-# Build feral OS once main has had no new commits for QUIET seconds.
+# Build feral OS once main has had no new commits for QUIET seconds,
+# or straight away when tools/buildserver/rebuild changes.
 REPO=${REPO:-https://github.com/FERAL-OS/FERAL-OS.git}
 BR_REPO=${BR_REPO:-https://github.com/buildroot/buildroot.git}
 BR_TAG=${BR_TAG:-2026.11}
@@ -38,8 +39,12 @@ while :; do
             echo "$head" > "$WORK/seen"
             echo "$now" > "$WORK/since"
         fi
-        if [ "$head" != "$(cat "$WORK/built" 2>/dev/null)" ] &&
-            [ $((now - $(cat "$WORK/since"))) -ge "$QUIET" ]; then
+        asked=$(git -C "$WORK/feral" show FETCH_HEAD:tools/buildserver/rebuild 2>/dev/null)
+        [ -f "$WORK/asked" ] || echo "$asked" > "$WORK/asked"
+        if [ "$asked" != "$(cat "$WORK/asked")" ] ||
+            { [ "$head" != "$(cat "$WORK/built" 2>/dev/null)" ] &&
+              [ $((now - $(cat "$WORK/since"))) -ge "$QUIET" ]; }; then
+            echo "$asked" > "$WORK/asked"
             if build "$head"; then
                 echo "done"
                 if [ -n "$GITHUB_TOKEN" ]; then
