@@ -2,7 +2,7 @@
 
 **Assigned feral at boot.**
 
-feral OS is a very lightweight, terminal-based, offline-first Linux distribution with an optional UI, built with Buildroot. It is the operating system for [FERAL](https://github.com/FERAL-OS) (Field Expedient Reconnaissance and Analysis Laboratory) devices.
+feral OS is a lightweight, Hybrid terminal-based, offline-first Linux distribution with an optional UI, built with Buildroot. It is the operating system for [FERAL](https://github.com/FERAL-OS) (Field Expedient Reconnaissance and Analysis Laboratory) devices.
 
 feral OS is not intended to be a commercial product.
 
