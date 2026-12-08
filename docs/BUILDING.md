@@ -42,25 +42,25 @@ Do not write to the wrong device. Double-check with `lsblk` before running dd.
 
 ## Root password
 
-The build does not set a root password by default. To set one, run
-`make menuconfig`, go to `System configuration > Root password`, set your
-password, then rebuild (`make`). The password is stored hashed in the
-rootfs overlay. Never commit plaintext passwords.
+The build does not set a root password, so you can log in as `root` with no
+password. To set one, run `make menuconfig`, go to
+`System configuration > Root password`, then rebuild (`make`). Buildroot keeps
+what you type in its `.config`, as plain text unless you enter a hash. Never
+commit it.
 
-## SD card device node
+## Storage
 
-The uConsole A-06 has built-in eMMC on the core module (appears as mmcblk0).
-The SD card slot appears as mmcblk1. The extlinux.conf and genimage.cfg use
-mmcblk1p4 for the rootfs. If your board shows the SD card at a different
-device node, edit `board/uconsole-a06/extlinux.conf` before building.
+feral OS runs from the SD card. The A-06 core used for development has no eMMC.
 
-Verify after first boot with `lsblk`.
+`extlinux.conf` finds the root partition by PARTUUID, which is set in
+`genimage.cfg`, so the SD card's `mmcblk` number does not matter. On the
+development unit it shows up as `mmcblk2`.
 
 ## Boot log
 
-The init script `/etc/init.d/S02dmesg-save` saves the kernel log to
-`/var/log/boot.log` on every boot. Useful for diagnosing display or driver
-issues without a serial adapter.
+The init script `/etc/init.d/S02dmesg-save` saves the kernel log to `boot.log`
+on the FAT boot partition on every boot. Put the card in a PC to read it. This
+helps diagnose display or driver problems without a serial adapter.
 
 ## Upgrade path
 
@@ -82,7 +82,7 @@ in filename order:
 | 0004-panel-cwu50.patch | FERAL-OS, ported to 6.6 | CWU50 MIPI DSI panel driver |
 | 0005-clockworkpi-dts-uconsole.patch | Autianic | uConsole DTS adjustments |
 
-U-Boot patches in `board/uconsole-a06/patches/u-boot/`:
+U-Boot patches in `board/uconsole-a06/patches/uboot/`:
 
 | Patch | Source | Notes |
 |---|---|---|
@@ -91,8 +91,7 @@ U-Boot patches in `board/uconsole-a06/patches/u-boot/`:
 
 ## AXP20x power management
 
-A patch for AXP20x (battery/power management) is intentionally excluded from
-the first boot. Add it as a separate step once basic boot is verified.
+A patch for AXP20x (battery/power management) is not included yet.
 
 ## What a successful build proves
 
