@@ -3,7 +3,7 @@
 # BOOT_PARTUUID must match genimage.cfg.
 [ "$1" = "start" ] || exit 0
 BOOT_PARTUUID=fe0a10ff-fee1-fee1-fee1-fab001d00003
-BOOTDEV=$(blkid -t PARTUUID="$BOOT_PARTUUID" -o device 2>/dev/null)
+BOOTDEV=$(ls /dev/mmcblk*p3 | head -n1)
 [ -z "$BOOTDEV" ] && BOOTDEV=/dev/mmcblk1p3
 mount -t vfat "$BOOTDEV" /mnt 2>/dev/null || exit 0
 dmesg > /mnt/boot.log
