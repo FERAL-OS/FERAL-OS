@@ -1,0 +1,32 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Ask for a network and password, save them, and connect.
+CONF=${CONF:-/etc/wifi.conf}
+INIT=${INIT:-/etc/init.d/S45wifi}
+
+printf 'Network name: '
+IFS= read -r ssid
+printf 'Password: '
+stty -echo 2>/dev/null
+IFS= read -r pass
+stty echo 2>/dev/null
+echo
+printf 'Country code [GB]: '
+read -r country
+
+if ! net=$(printf '%s\n' "$pass" | wpa_passphrase "$ssid"); then
+    echo "Could not save that. The password needs 8 to 63 characters."
+    exit 1
+fi
+
+umask 077
+{
+    echo "country=${country:-GB}"
+    # drop the comment lines, one of which holds the plain password
+    printf '%s\n' "$net" | sed '/^[[:space:]]*#/d'
+} > "$CONF"
+
+"$INIT" restart
+echo "Waiting for an address..."
+sleep 10
+ip -4 addr show wlan0 | grep inet || echo "No address yet. Check the name and password."
