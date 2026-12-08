@@ -1,3 +1,6 @@
+diff --git a/Documentation/devicetree/bindings/soc/rockchip/rockchip-pm-config.txt b/Documentation/devicetree/bindings/soc/rockchip/rockchip-pm-config.txt
+new file mode 100644
+index 000000000..a8fd70f17
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/soc/rockchip/rockchip-pm-config.txt
 @@ -0,0 +1,39 @@
@@ -40,6 +43,8 @@
 +			)
 +		>;
 +	};
+diff --git a/arch/arm64/boot/dts/rockchip/rk3399.dtsi b/arch/arm64/boot/dts/rockchip/rk3399.dtsi
+index fb1ea84c2..471b72d07 100644
 --- a/arch/arm64/boot/dts/rockchip/rk3399.dtsi
 +++ b/arch/arm64/boot/dts/rockchip/rk3399.dtsi
 @@ -9,6 +9,7 @@
@@ -48,11 +53,11 @@
  #include <dt-bindings/power/rk3399-power.h>
 +#include <dt-bindings/suspend/rockchip-rk3399.h>
  #include <dt-bindings/thermal/thermal.h>
-
+ 
  / {
-@@ -2899,4 +2899,27 @@ pcie_clkreqnb_cpm: pci-clkreqnb-cpm {
+@@ -2946,4 +2947,27 @@ pcie_clkreqnb_cpm: pci-clkreqnb-cpm {
  		};
-
+ 
  	};
 +
 +	rockchip_suspend: rockchip-suspend {
@@ -78,11 +83,14 @@
 +		>;
 +	};
  };
+diff --git a/drivers/firmware/Kconfig b/drivers/firmware/Kconfig
+index 8ecffdce9..0796c2b91 100644
 --- a/drivers/firmware/Kconfig
 +++ b/drivers/firmware/Kconfig
-@@ -9,2 +9,9 @@
+@@ -8,6 +8,13 @@ menu "Firmware Drivers"
+ 
  source "drivers/firmware/arm_scmi/Kconfig"
-
+ 
 +config ROCKCHIP_SIP
 +	bool "Rockchip SIP interface"
 +	depends on ARM64 && ARM_PSCI_FW
@@ -90,16 +98,24 @@
 +	  Say Y here if you want to enable SIP callbacks for Rockchip platforms
 +	  This option enables support for communicating with the ATF.
 +
+ config ARM_SCPI_PROTOCOL
+ 	tristate "ARM System Control and Power Interface (SCPI) Message Protocol"
+ 	depends on ARM || ARM64 || COMPILE_TEST
+diff --git a/drivers/firmware/Makefile b/drivers/firmware/Makefile
+index 28fcddcd6..7133fcea3 100644
 --- a/drivers/firmware/Makefile
 +++ b/drivers/firmware/Makefile
-@@ -19,6 +19,7 @@
+@@ -18,6 +18,7 @@ obj-$(CONFIG_FIRMWARE_MEMMAP)	+= memmap.o
+ obj-$(CONFIG_MTK_ADSP_IPC)	+= mtk-adsp-ipc.o
  obj-$(CONFIG_RASPBERRYPI_FIRMWARE) += raspberrypi.o
  obj-$(CONFIG_FW_CFG_SYSFS)	+= qemu_fw_cfg.o
 +obj-$(CONFIG_ROCKCHIP_SIP)	+= rockchip_sip.o
  obj-$(CONFIG_QCOM_SCM)		+= qcom-scm.o
  qcom-scm-objs += qcom_scm.o qcom_scm-smc.o qcom_scm-legacy.o
  obj-$(CONFIG_SYSFB)		+= sysfb.o
- obj-$(CONFIG_SYSFB_SIMPLEFB)	+= sysfb_simplefb.o
+diff --git a/drivers/firmware/rockchip_sip.c b/drivers/firmware/rockchip_sip.c
+new file mode 100644
+index 000000000..6ed780c58
 --- /dev/null
 +++ b/drivers/firmware/rockchip_sip.c
 @@ -0,0 +1,262 @@
@@ -365,11 +381,13 @@
 +	en = enable ? UARTDBG_CFG_FIQ_ENABEL : UARTDBG_CFG_FIQ_DISABEL;
 +	__invoke_sip_fn_smc(SIP_UARTDBG_FN, tgt_cpu, 0, en);
 +}
+diff --git a/drivers/regulator/core.c b/drivers/regulator/core.c
+index 07c097a12..0bc3cd014 100644
 --- a/drivers/regulator/core.c
 +++ b/drivers/regulator/core.c
-@@ -5773,6 +5773,14 @@ void regulator_unregister(struct regulat
+@@ -5838,6 +5838,14 @@ void regulator_unregister(struct regulator_dev *rdev)
  EXPORT_SYMBOL_GPL(regulator_unregister);
-
+ 
  #ifdef CONFIG_SUSPEND
 +static inline int can_enable(struct regulator_dev *rdev) {
 +	return rdev->ena_pin || rdev->desc->ops->enable;
@@ -382,8 +400,8 @@
  /**
   * regulator_suspend - prepare regulators for system wide suspend
   * @dev: ``&struct device`` pointer that is passed to _regulator_suspend()
-@@ -5792,6 +5800,28 @@ static int regulator_suspend(struct devi
-
+@@ -5857,6 +5865,28 @@ static int regulator_suspend(struct device *dev)
+ 
  	regulator_lock(rdev);
  	ret = __suspend_set_state(rdev, rstate);
 +	if (ret) {
@@ -409,18 +427,18 @@
 +	}
 +out:
  	regulator_unlock(rdev);
-
+ 
  	return ret;
-@@ -5808,15 +5838,25 @@ static int regulator_resume(struct devic
+@@ -5873,15 +5903,25 @@ static int regulator_resume(struct device *dev)
  	if (rstate == NULL)
  		return 0;
-
+ 
 -	/* Avoid grabbing the lock if we don't need to */
 -	if (!rdev->desc->ops->resume)
 -		return 0;
 -
  	regulator_lock(rdev);
-
+ 
  	if (rstate->enabled == ENABLE_IN_SUSPEND ||
 -	    rstate->enabled == DISABLE_IN_SUSPEND)
 -		ret = rdev->desc->ops->resume(rdev);
@@ -440,15 +458,17 @@
 +      rdev_info(rdev, "no resume option taken!\n");
 +    }
 +	}
-
+ 
  	regulator_unlock(rdev);
-
+ 
+diff --git a/drivers/soc/rockchip/Kconfig b/drivers/soc/rockchip/Kconfig
+index aff2f7e95..9ecfc7c7e 100644
 --- a/drivers/soc/rockchip/Kconfig
 +++ b/drivers/soc/rockchip/Kconfig
-@@ -42,4 +42,10 @@ config ROCKCHIP_PM_DOMAINS
-
-           If unsure, say N.
-
+@@ -42,4 +42,10 @@ config ROCKCHIP_DTPM
+ 	  on this platform. That will create all the power capping capable
+ 	  devices.
+ 
 +config ROCKCHIP_SUSPEND_MODE
 +	bool "Rockchip suspend mode config"
 +	depends on ROCKCHIP_SIP
@@ -456,13 +476,18 @@
 +	  Say Y here if you want to set the suspend mode to the ATF.
 +
  endif
+diff --git a/drivers/soc/rockchip/Makefile b/drivers/soc/rockchip/Makefile
+index 23d414433..d62676283 100644
 --- a/drivers/soc/rockchip/Makefile
 +++ b/drivers/soc/rockchip/Makefile
-@@ -6,3 +6,4 @@
+@@ -5,3 +5,4 @@
+ obj-$(CONFIG_ROCKCHIP_GRF) += grf.o
  obj-$(CONFIG_ROCKCHIP_IODOMAIN) += io-domain.o
- obj-$(CONFIG_ROCKCHIP_PM_DOMAINS) += pm_domains.o
  obj-$(CONFIG_ROCKCHIP_DTPM) += dtpm.o
 +obj-$(CONFIG_ROCKCHIP_SUSPEND_MODE) += rockchip_pm_config.o
+diff --git a/drivers/soc/rockchip/rockchip_pm_config.c b/drivers/soc/rockchip/rockchip_pm_config.c
+new file mode 100644
+index 000000000..1dd56d47c
 --- /dev/null
 +++ b/drivers/soc/rockchip/rockchip_pm_config.c
 @@ -0,0 +1,44 @@
@@ -510,6 +535,9 @@
 +	return platform_driver_probe(&pm_driver, pm_config_init);
 +}
 +subsys_initcall(rockchip_pm_drv_register);
+diff --git a/include/dt-bindings/suspend/rockchip-rk3399.h b/include/dt-bindings/suspend/rockchip-rk3399.h
+new file mode 100644
+index 000000000..0cccd6430
 --- /dev/null
 +++ b/include/dt-bindings/suspend/rockchip-rk3399.h
 @@ -0,0 +1,60 @@
@@ -573,9 +601,11 @@
 +#define RKPM_APIO5_SUSPEND			(1 << 5)
 +
 +#endif
+diff --git a/include/linux/regulator/driver.h b/include/linux/regulator/driver.h
+index 2dbf87233..5223d7436 100644
 --- a/include/linux/regulator/driver.h
 +++ b/include/linux/regulator/driver.h
-@@ -650,6 +650,9 @@ struct regulator_dev {
+@@ -654,6 +654,9 @@ struct regulator_dev {
  	int cached_err;
  	bool use_cached_err;
  	spinlock_t err_lock;
@@ -583,8 +613,11 @@
 +	/* state when resuming */
 +	int resume_state;
  };
-
- struct regulator_dev *
+ 
+ /*
+diff --git a/include/linux/rockchip/rockchip_sip.h b/include/linux/rockchip/rockchip_sip.h
+new file mode 100644
+index 000000000..b19f64ede
 --- /dev/null
 +++ b/include/linux/rockchip/rockchip_sip.h
 @@ -0,0 +1,149 @@
