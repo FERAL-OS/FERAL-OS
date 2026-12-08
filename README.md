@@ -21,7 +21,7 @@ There is nothing to download yet, but you can [build it from source](docs/BUILDI
 
 The first release, **Ferax** (0.1.1.x), targets PAW (Peripheral Access Workstation) on the ClockworkPi uConsole with the A-06 core.
 
-Z.A Whyman's [panel driver](https://github.com/FERAL-OS/uconsole-a06-cwu50-driver) for the newer CWU50 screen is built into feral OS.
+A [panel driver](https://github.com/FERAL-OS/uconsole-a06-cwu50-driver) for the newer CWU50 screen is built into feral OS.
 
 ## Roadmap
 
