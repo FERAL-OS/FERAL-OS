@@ -24,8 +24,10 @@ for def in "" -DTEST; do
         bad "feral-splash.c $def"
 done
 
+gcc -Wall -Werror -o "$tmp/dock" package/feral-dock/feral-dock.c || bad "feral-dock.c"
+
 echo "== pictures"
-for png in package/feral-splash/update.png board/common/boot-logo.png; do
+for png in package/feral-splash/update.png package/feral-dock/dock.png board/common/boot-logo.png; do
     read -r format w h < <(identify -format '%m %w %h\n' "$png")
     [ "${format:-}" = PNG ] || { bad "$png is not a PNG"; continue; }
     case $png in

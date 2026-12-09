@@ -1,29 +1,63 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The built-in screen and HDMI share one console, and the kernel only sizes it
-# at boot. Resize it whenever the HDMI cable is plugged or unplugged: the whole
-# built-in screen without HDMI, what fits on both with it.
+# Docked mode. The built-in screen and HDMI share one console, which can only
+# be upright on one of them. With HDMI plugged in it fills the monitor and the
+# built-in screen shows a picture; unplugged, it goes back to the built-in screen.
 . /usr/lib/feral/log.sh
 SYS=${SYS:-/sys/class}
 PIDFILE=${PIDFILE:-/var/run/console-fit.pid}
+DOCKPID=${DOCKPID:-/var/run/feral-dock.pid}
 
 hdmi() {
     cat "$SYS"/drm/card*-HDMI-A-1/status 2>/dev/null | head -n 1
 }
 
-fit() {
-    panel=$(cat "$SYS"/drm/card*-DSI-1/modes 2>/dev/null | head -n 1)
-    [ -n "$panel" ] || return
-    w=${panel%x*} h=${panel#*x}
-    # HDMI runs at 1920x1080 (see boot.cmd), less tall than the panel
-    if [ "$1" = connected ] && [ "$h" -gt 1080 ]; then h=1080; fi
+# 0 on, 4 off
+backlight() {
+    for f in "$SYS"/backlight/*/bl_power; do
+        [ -e "$f" ] && echo "$1" > "$f"
+    done
+}
+
+picture() {
+    feral-dock >/dev/null 2>&1 &
+    echo $! > "$DOCKPID"
+    sleep 1
+    kill -0 "$(cat "$DOCKPID")" 2>/dev/null
+}
+
+no_picture() {
+    [ -f "$DOCKPID" ] && kill "$(cat "$DOCKPID")" 2>/dev/null
+    rm -f "$DOCKPID"
+}
+
+# console ROTATE WIDTH HEIGHT
+console() {
     virtual=$(cat "$SYS"/graphics/fb0/virtual_size)
     vw=${virtual%,*} vh=${virtual#*,}
     depth=$(cat "$SYS"/graphics/fb0/bits_per_pixel)
-    if fbset -g "$w" "$h" "$vw" "$vh" "$depth"; then
-        note "console: ${w}x$h, HDMI $1"
+    echo "$1" > "$SYS"/graphics/fbcon/rotate_all
+    fbset -g "$2" "$3" "$vw" "$vh" "$depth"
+}
+
+fit() {
+    no_picture
+    # HDMI runs at 1920x1080 (see boot.cmd)
+    if [ "$1" = connected ] && console 0 1920 1080; then
+        if picture; then
+            backlight 0
+            note "console: docked on HDMI"
+        else
+            # better dark than showing a corner of the HDMI console
+            backlight 4
+            note "console: docked on HDMI, no picture"
+        fi
     else
-        note "console: could not resize to ${w}x$h"
+        panel=$(cat "$SYS"/drm/card*-DSI-1/modes 2>/dev/null | head -n 1)
+        [ -n "$panel" ] || return
+        console 1 "${panel%x*}" "${panel#*x}" || note "console: could not resize"
+        backlight 0
+        note "console: on the built-in screen"
     fi
 }
 
@@ -45,6 +79,7 @@ case "$1" in
     stop)
         [ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2>/dev/null
         rm -f "$PIDFILE"
+        no_picture
         ;;
 esac
 exit 0

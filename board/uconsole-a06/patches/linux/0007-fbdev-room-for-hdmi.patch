@@ -1,0 +1,18 @@
+drm/fb-helper: always make the console buffer big enough for HDMI
+
+The buffer is sized once at boot. Without HDMI it is only as big as the
+720x1280 panel, so modes wider than that are dropped on a later hotplug.
+
+--- a/drivers/gpu/drm/drm_fb_helper.c	2026-12-09 02:47:56.151197890 +0000
++++ b/drivers/gpu/drm/drm_fb_helper.c	2026-12-09 02:47:56.196307298 +0000
+@@ -1600,6 +1600,10 @@
+ 			sizes->fb_height = min_t(u32, desired_mode->vdisplay + y, sizes->fb_height);
+ 	}
+ 
++	/* feral: room for HDMI to be plugged in after boot */
++	sizes->surface_width = max_t(u32, sizes->surface_width, 1920);
++	sizes->surface_height = max_t(u32, sizes->surface_height, 1280);
++
+ 	if (crtc_count == 0 || sizes->fb_width == -1 || sizes->fb_height == -1) {
+ 		drm_info(dev, "Cannot find any crtc or sizes\n");
+ 		return -EAGAIN;

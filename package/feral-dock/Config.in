@@ -1,0 +1,4 @@
+config BR2_PACKAGE_FERAL_DOCK
+	bool "feral-dock"
+	help
+	  The picture on the built-in screen while docked on HDMI.

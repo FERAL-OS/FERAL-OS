@@ -1,3 +1,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The CWU50 panel driver is applied as a kernel patch, not a package.
+source "$BR2_EXTERNAL_FERAL_PATH/package/feral-dock/Config.in"
 source "$BR2_EXTERNAL_FERAL_PATH/package/feral-splash/Config.in"
