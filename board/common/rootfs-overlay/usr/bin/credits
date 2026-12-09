@@ -11,6 +11,11 @@ body() {
     printf '\033[1;33mMade for\033[0m\n'
     echo "The ClockworkPi uConsole A-06 (RK3399). Thank you, ClockworkPi."
     echo
+    printf '\033[1;33mSpecial thanks\033[0m\n'
+    echo "Jessica F"
+    echo "Sandy P"
+    echo "Anthropic PBC"
+    echo
     printf '\033[1;33mBuilt from\033[0m\n'
     echo "Linux             GPL-2.0         kernel.org"
     echo "U-Boot            GPL-2.0+        u-boot.org"
