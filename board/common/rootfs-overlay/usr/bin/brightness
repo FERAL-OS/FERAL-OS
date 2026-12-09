@@ -27,6 +27,9 @@ esac
 # never 0: a black screen cannot be turned back up
 [ "$new" -ge 1 ] || new=1
 [ "$new" -le "$max" ] || new=$max
-echo "$new" > "$BL/brightness" || exit 1
-echo "$new" > "$SAVE"
+# no write when nothing changes, it makes the screen flicker
+if [ "$new" != "$now" ]; then
+    echo "$new" > "$BL/brightness" || exit 1
+    echo "$new" > "$SAVE"
+fi
 echo "Brightness $new of $max"

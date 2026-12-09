@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Make the brightness keys work. Watches the keyboards for brightness up and
-// down and runs the brightness command. Keyboards that are plugged in later
+// down and changes the brightness. Keyboards that are plugged in later
 // are picked up within a couple of seconds.
 //
 // usage: feral-keys            watch /dev/input
@@ -13,32 +13,69 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 #define MAX_DEVS 32
 #define BITS(n) (((n) + 7) / 8)
 
-static const char *brightness(void)
+static int read_int(const char *path)
 {
-    const char *p = getenv("FERAL_BRIGHTNESS");
-    return p ? p : "/usr/bin/brightness";
+    FILE *f = fopen(path, "r");
+    int v = -1;
+    if (f) {
+        if (fscanf(f, "%d", &v) != 1)
+            v = -1;
+        fclose(f);
+    }
+    return v;
 }
 
-static void run(const char *how)
+// one step up or down, done here so a key press is instant. Same rules as
+// the brightness command: never 0, and nothing is written when nothing changes
+static void step(int dir)
 {
-    pid_t pid = fork();
-    if (pid == 0) {
-        int null = open("/dev/null", O_WRONLY);
-        if (null >= 0) {
-            dup2(null, 1);
-            dup2(null, 2);
-        }
-        execl(brightness(), "brightness", how, (char *)NULL);
-        _exit(127);
+    char bl[300], path[330];
+    const char *env = getenv("BL"), *save = getenv("SAVE");
+
+    if (env) {
+        snprintf(bl, sizeof bl, "%s", env);
+    } else {
+        DIR *d = opendir("/sys/class/backlight");
+        struct dirent *e;
+        bl[0] = 0;
+        while (d && (e = readdir(d)))
+            if (e->d_name[0] != '.') {
+                snprintf(bl, sizeof bl, "/sys/class/backlight/%s", e->d_name);
+                break;
+            }
+        if (d)
+            closedir(d);
     }
-    if (pid > 0)
-        waitpid(pid, NULL, 0);
+    if (!bl[0])
+        return;
+    snprintf(path, sizeof path, "%s/max_brightness", bl);
+    int max = read_int(path);
+    snprintf(path, sizeof path, "%s/brightness", bl);
+    int now = read_int(path);
+    if (max < 1 || now < 0)
+        return;
+    int new = now + dir;
+    if (new < 1)
+        new = 1;
+    if (new > max)
+        new = max;
+    if (new == now)
+        return;
+    FILE *f = fopen(path, "w");
+    if (!f)
+        return;
+    fprintf(f, "%d\n", new);
+    fclose(f);
+    f = fopen(save ? save : "/etc/feral-brightness", "w");
+    if (f) {
+        fprintf(f, "%d\n", new);
+        fclose(f);
+    }
 }
 
 static int has_key(int fd, int code)
@@ -65,9 +102,9 @@ static int handle(int fd)
     // 1 is a press, 2 is the key repeating while held
     if (ev.type == EV_KEY && ev.value >= 1) {
         if (ev.code == KEY_BRIGHTNESSUP)
-            run("up");
+            step(1);
         else if (ev.code == KEY_BRIGHTNESSDOWN)
-            run("down");
+            step(-1);
     }
     return 1;
 }
