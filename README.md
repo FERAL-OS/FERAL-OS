@@ -61,6 +61,7 @@ You need a supported board and a microSD card of at least 16GB. Writing to the c
 | --- | --- |
 | `update` | Installs the newest release, then restarts. `update --no-reboot` stops before the restart, and `update help` lists the rest. |
 | `wifi` | Joins a network. |
+| `wifipower` | WiFi power saving makes SSH sluggish. By default it is switched off while you are logged in over SSH or the device is charging, and left on otherwise to save battery. `wifipower ssh off` and `wifipower charging off` turn each of those off. |
 | `brightness` | Shows or sets the screen brightness (uConsole). Try `brightness up`, `down`, `min`, `max` or a number. The Fn brightness keys work too, and the level is kept across reboots. |
 
 To update without a network, copy `feral-update-<board>.img.xz` and `feral-update-<board>.txt` from the releases page onto the card's small boot partition (the one your computer can see) and boot it. The device installs them, deletes them and restarts.

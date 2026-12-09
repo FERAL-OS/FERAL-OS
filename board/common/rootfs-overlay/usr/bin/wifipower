@@ -1,0 +1,73 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# WiFi power saving makes the connection sluggish. This turns it off while you
+# need it fast and leaves it on, to save battery, the rest of the time.
+# usage: wifipower                  show the settings
+#        wifipower ssh on|off       power saving off while someone is logged in over SSH
+#        wifipower charging on|off  power saving off while the device is charging
+#        wifipower help             show this
+# With both off, WiFi power saving is left as the driver sets it (on).
+CONF=${CONF:-/etc/feral-wifi-power}
+PS=${PS:-/sys/class/power_supply}
+IF=${IF:-wlan0}
+usage() { sed -n 's/^# \(usage\|       \)/\1/p' "$0"; }
+
+# setting NAME: on or off, on unless the file says otherwise
+setting() {
+    if [ "$(sed -n "s/^$1=//p" "$CONF" 2>/dev/null | head -n 1)" = off ]; then echo off; else echo on; fi
+}
+
+set_one() {
+    case $2 in on|off) ;; *) usage; exit 1 ;; esac
+    printf 'ssh=%s\ncharging=%s\n' \
+        "$([ "$1" = ssh ] && echo "$2" || setting ssh)" \
+        "$([ "$1" = charging ] && echo "$2" || setting charging)" > "$CONF.new" &&
+        mv "$CONF.new" "$CONF" || { echo "Could not save"; exit 1; }
+    what="during SSH sessions"; [ "$1" = charging ] && what="while charging"
+    if [ "$2" = on ]; then
+        echo "WiFi power saving is switched off $what"
+    else
+        echo "WiFi power saving is left alone $what"
+    fi
+}
+
+has_ssh() {
+    ${NETSTAT:-netstat} -tn 2>/dev/null | grep -q ':22 .*ESTABLISHED'
+}
+
+is_charging() {
+    for d in "$PS"/*; do
+        [ "$(cat "$d/online" 2>/dev/null)" = 1 ] && return 0
+        [ "$(cat "$d/status" 2>/dev/null)" = Charging ] && return 0
+    done
+    return 1
+}
+
+# off when something asked for it is active, else on
+wanted() {
+    if [ "$(setting ssh)" = on ] && has_ssh; then echo off; return; fi
+    if [ "$(setting charging)" = on ] && is_charging; then echo off; return; fi
+    echo on
+}
+
+case ${1:-show} in
+    show)
+        echo "Power saving off while logged in over SSH: $(setting ssh)"
+        echo "Power saving off while charging: $(setting charging)"
+        ${IW:-iw} dev "$IF" get power_save 2>/dev/null
+        exit 0 ;;
+    ssh|charging) set_one "$1" "$2" ;;
+    watch)
+        # started at boot: look every few seconds, change only when it changes
+        last=
+        while :; do
+            now=$(wanted)
+            if [ "$now" != "$last" ] && ${IW:-iw} dev "$IF" set power_save "$now" 2>/dev/null; then
+                last=$now
+            fi
+            [ -n "$ONCE" ] && break
+            sleep "${EVERY:-5}"
+        done ;;
+    help|-h|--help) usage ;;
+    *) usage; exit 1 ;;
+esac
