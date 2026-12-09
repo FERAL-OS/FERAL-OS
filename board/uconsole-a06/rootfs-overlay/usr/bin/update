@@ -6,6 +6,7 @@
 #        update check         only say whether there is something newer
 #        update on | off      daily check
 #        update on boot       also check while booting
+#        update help          show this
 . "${LIB:-/usr/lib/feral/slots.sh}"
 . "${LOGLIB:-/usr/lib/feral/log.sh}"
 API=${API:-https://api.github.com/repos/FERAL-OS/FERAL-OS}
@@ -29,6 +30,7 @@ for a; do
                 echo "Checking daily"
             fi
             exit 0 ;;
+        help|-h|--help) sed -n 's/^# \(usage\|       \)/\1/p' "$0"; exit 0 ;;
         *) sed -n 's/^# \(usage\|       \)/\1/p' "$0"; exit 1 ;;
     esac
 done
