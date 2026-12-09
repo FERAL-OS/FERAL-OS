@@ -37,6 +37,10 @@ say() { note "update: ${*#update: }"; [ -n "$quiet" ] || { paint "$*"; echo; }; 
 fail() { say "update: $*" >&2; exit 1; }
 nothing() { rm -f "$NOTICE"; say "$@"; exit 0; }
 
+board=$(slot_get "$RELEASE" board)
+[ -n "$board" ] || fail "cannot tell which board this is; flash the newest image"
+name=feral-update-$board
+
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
 
@@ -46,15 +50,20 @@ code=$(curl -sSL --max-time 60 -o "$tmp/json" -w '%{http_code}' "$url") ||
 [ "$code" = 404 ] && nothing "No releases yet. Try: update --snapshot"
 [ "$code" = 200 ] || fail "GitHub said $code"
 
-pick='if type == "array" then map(select(.draft | not))[0] else . end'
+# the newest snapshot that has a system for this board
+pick='if type == "array" then
+    map(select((.draft | not) and any(.assets[]?; .name == "'"$name"'.txt")))[0]
+    else . end'
 asset() {
     jq -r "$pick | .assets[]? | select(.name == \"$1\") | .browser_download_url" "$tmp/json"
 }
-info_url=$(asset feral-update.txt)
-image_url=$(asset feral-update.img.xz)
-[ -n "$info_url" ] && [ -n "$image_url" ] || nothing "Nothing to update to yet"
+info_url=$(asset "$name.txt")
+image_url=$(asset "$name.img.xz")
+[ -n "$info_url" ] && [ -n "$image_url" ] || nothing "Nothing to update to yet for $board"
 curl -fsSL --max-time 60 -o "$tmp/info" "$info_url" || fail "cannot download"
 
+[ "$(slot_get "$tmp/info" board)" = "$board" ] ||
+    fail "that release is not made for $board; nothing changed"
 new=$(slot_get "$tmp/info" built)
 sum=$(slot_get "$tmp/info" sha256)
 size=$(slot_get "$tmp/info" size)
@@ -87,7 +96,7 @@ sha256sum < "$tmp/pipe" > "$tmp/sum" &
 hasher=$!
 # show the new version's own picture; without one, the installed one is used
 picture=
-picture_url=$(asset feral-update.ppm.gz)
+picture_url=$(asset "$name.ppm.gz")
 if [ -n "$picture_url" ] &&
     curl -fsSL --max-time 60 --max-filesize 4000000 -o "$tmp/picture.gz" "$picture_url" &&
     gzip -dc "$tmp/picture.gz" | head -c 4000000 > "$tmp/picture.ppm"; then

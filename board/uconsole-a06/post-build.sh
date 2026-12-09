@@ -6,6 +6,8 @@ install -m 0644 "$(dirname "$0")/wpa_supplicant.conf.example" "$BINARIES_DIR/"
 {
     echo "commit=$(git -C "$BR2_EXTERNAL_FERAL_PATH" rev-parse HEAD 2>/dev/null || echo unknown)"
     echo "built=$(date -u +%s)"
+    # which hardware, so that update never installs another board's system
+    echo "board=$(basename "$(dirname "$0")")"
 } > "$TARGET_DIR/etc/feral-release"
 # an empty data partition for a freshly flashed card
 "$HOST_DIR/sbin/mkfs.ext4" -q -F -L data "$BINARIES_DIR/data.ext4" 256M
