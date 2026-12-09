@@ -11,7 +11,7 @@ stty -echo 2>/dev/null
 IFS= read -r pass
 stty echo 2>/dev/null
 echo
-printf 'Country code [GB]: '
+printf 'Country code, ISO 3166-1 (for example GB, US, DE) [GB]: '
 read -r country
 
 if ! net=$(printf '%s\n' "$pass" | wpa_passphrase "$ssid"); then
