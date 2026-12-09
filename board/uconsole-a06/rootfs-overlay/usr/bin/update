@@ -112,3 +112,4 @@ sync
 slot_set "$now" $next || fail "cannot write to the boot partition"
 rm -f "$NOTICE"
 say "Done. Type reboot to switch. If it fails to start, it comes back to this one."
+if true; then   # deliberately broken, to see the check fail
