@@ -1,0 +1,50 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The built-in screen and HDMI share one console, and the kernel only sizes it
+# at boot. Resize it whenever the HDMI cable is plugged or unplugged: the whole
+# built-in screen without HDMI, what fits on both with it.
+. /usr/lib/feral/log.sh
+SYS=${SYS:-/sys/class}
+PIDFILE=${PIDFILE:-/var/run/console-fit.pid}
+
+hdmi() {
+    cat "$SYS"/drm/card*-HDMI-A-1/status 2>/dev/null | head -n 1
+}
+
+fit() {
+    panel=$(cat "$SYS"/drm/card*-DSI-1/modes 2>/dev/null | head -n 1)
+    [ -n "$panel" ] || return
+    w=${panel%x*} h=${panel#*x}
+    # HDMI runs at 1920x1080 (see boot.cmd), less tall than the panel
+    if [ "$1" = connected ] && [ "$h" -gt 1080 ]; then h=1080; fi
+    virtual=$(cat "$SYS"/graphics/fb0/virtual_size)
+    vw=${virtual%,*} vh=${virtual#*,}
+    depth=$(cat "$SYS"/graphics/fb0/bits_per_pixel)
+    if fbset -g "$w" "$h" "$vw" "$vh" "$depth"; then
+        note "console: ${w}x$h, HDMI $1"
+    else
+        note "console: could not resize to ${w}x$h"
+    fi
+}
+
+watch() {
+    last=
+    while :; do
+        now=$(hdmi)
+        [ "$now" = "$last" ] || fit "$now"
+        last=$now
+        sleep 2
+    done
+}
+
+case "$1" in
+    start)
+        watch </dev/null >/dev/null 2>&1 &
+        echo $! > "$PIDFILE"
+        ;;
+    stop)
+        [ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2>/dev/null
+        rm -f "$PIDFILE"
+        ;;
+esac
+exit 0
