@@ -13,7 +13,7 @@ usage() { sed -n 's/^# \(usage\|       \)/\1/p' "$0"; }
 # size name, font file, letters across by letters down
 font() {
     case $1 in
-        medium)  echo sun12x22 ;;
+        medium)  echo ter-u24b ;;
         large)   echo latarcyrheb-sun32 ;;
         huge)    echo solar24x32 ;;
     esac
@@ -21,7 +21,7 @@ font() {
 size() {
     case $1 in
         default) echo "8x16" ;;
-        medium)  echo "12x22" ;;
+        medium)  echo "12x24" ;;
         large)   echo "16x32" ;;
         huge)    echo "24x32" ;;
     esac

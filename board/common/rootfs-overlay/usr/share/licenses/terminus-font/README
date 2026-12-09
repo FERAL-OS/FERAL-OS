@@ -1,0 +1,5 @@
+ter-u24b.psfu in /usr/share/consolefonts is Terminus Font 4.49.1, bold, 12x24,
+by Dimitar Toshkov Zhekov, under the SIL Open Font License 1.1 (OFL.TXT here).
+It was converted from the ter-u24b.bdf file in the Terminus source with a plain
+BDF to PSF2 converter: Latin-1, box drawing and a few symbols, 354 glyphs, padded to 512.
+Source: https://terminus-font.sourceforge.net/ (terminus-font-4.49.1.tar.gz)

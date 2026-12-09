@@ -8,4 +8,10 @@ sleep 3
 printf '\033c' > /dev/tty1
 # S01bootpic froze the screen; give the console back
 feral-splash --restore
+# the font can only be changed once the console is back in text mode, so the
+# saved text size is put back here (see the textsize command)
+if [ -f /etc/feral-textsize ]; then
+    textsize "$(cat /etc/feral-textsize)" >/dev/null 2>&1
+    printf '\033c' > /dev/tty1
+fi
 exit 0
