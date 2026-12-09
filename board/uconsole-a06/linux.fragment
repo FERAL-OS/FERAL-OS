@@ -31,3 +31,11 @@ CONFIG_BRCMFMAC_SDIO=y
 
 # keeps settings across updates (/etc/init.d/S00data)
 CONFIG_OVERLAY_FS=y
+
+# temperature sensor (also lets the CPU slow down when hot)
+CONFIG_ROCKCHIP_THERMAL=y
+
+# battery and charger (AXP228); built in, nothing loads modules for us
+CONFIG_AXP20X_ADC=y
+CONFIG_BATTERY_AXP20X=y
+CONFIG_CHARGER_AXP20X=y
