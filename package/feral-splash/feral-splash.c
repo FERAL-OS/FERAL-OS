@@ -25,11 +25,12 @@ static int width, height, stride, bytes, rotate;	// the physical screen
 static int left, top;					// image corner
 static struct fb_var_screeninfo var;
 static int graphics;
+static int con = 2;					// fd of the screen's console
 
 static void restore(void)
 {
 	if (graphics)
-		ioctl(2, KDSETMODE, KD_TEXT);
+		ioctl(con, KDSETMODE, KD_TEXT);
 	graphics = 0;
 }
 
@@ -89,8 +90,11 @@ static int open_screen(void)
 	int mode, fd;
 	FILE *f;
 
-	// only the local console has a text/graphics mode
-	if (ioctl(2, KDGETMODE, &mode))
+	// the picture goes on the local screen even when run over ssh
+	fd = open("/dev/tty0", O_RDWR | O_NOCTTY);
+	if (fd >= 0)
+		con = fd;
+	if (ioctl(con, KDGETMODE, &mode))
 		return 0;
 	fd = open("/dev/fb0", O_RDWR);
 	if (fd < 0 || ioctl(fd, FBIOGET_VSCREENINFO, &var) ||
@@ -132,7 +136,7 @@ static int draw_image(const char *path)
 	signal(SIGTERM, on_signal);
 	signal(SIGHUP, on_signal);
 #ifndef TEST
-	if (ioctl(2, KDSETMODE, KD_GRAPHICS)) {
+	if (ioctl(con, KDSETMODE, KD_GRAPHICS)) {
 		fclose(f);
 		return 0;
 	}
@@ -155,11 +159,13 @@ int main(int argc, char **argv)
 {
 	static char buf[1 << 16];
 	long long total = argc > 1 ? atoll(argv[1]) : 0, done = 0;
-	int gfx, last = -1, tty = isatty(2);
+	int gfx, last = -1, tty = isatty(2), remote, m;
 	ssize_t n;
 
 	signal(SIGPIPE, SIG_IGN);
 	gfx = open_screen() && draw_image(argc > 2 ? argv[2] : IMAGE);
+	// over ssh the screen shows the picture, so the terminal gets the bar
+	remote = gfx && tty && ioctl(2, KDGETMODE, &m);
 	FILE *log = fopen("/dev/kmsg", "w");
 	if (log) {
 		fprintf(log, "feral: splash: %s\n", gfx ? "picture" : "text");
@@ -187,7 +193,8 @@ int main(int argc, char **argv)
 		last = pc;
 		if (gfx) {
 			rect(left + 240, top + 478, 480 * pc / 100, 22, ORANGE);
-		} else if (tty) {
+		}
+		if (!gfx ? tty : remote) {
 			char bar[31];
 			memset(bar, '.', 30);
 			memset(bar, '#', 30 * pc / 100);
@@ -196,7 +203,7 @@ int main(int argc, char **argv)
 		}
 	}
 	restore();
-	if (!gfx)
+	if (!gfx || remote)
 		fputc('\n', stderr);
 	return n < 0;
 }
