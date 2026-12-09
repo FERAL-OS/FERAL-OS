@@ -56,7 +56,8 @@ if [ -n "$local" ]; then
     base=${local%.img.xz}
     [ "$base" != "$local" ] && [ -f "$local" ] && [ -f "$base.txt" ] ||
         fail "need $local and its .txt beside it"
-    cp "$base.txt" "$tmp/info" || fail "cannot read $base.txt"
+    # Windows editors may have made the line endings CRLF
+    tr -d '\r' < "$base.txt" > "$tmp/info" || fail "cannot read $base.txt"
 else
     [ $channel = release ] && url=$API/releases/latest || url="$API/releases?per_page=20"
     code=$(curl -sSL --max-time 60 -o "$tmp/json" -w '%{http_code}' "$url") ||

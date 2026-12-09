@@ -29,7 +29,7 @@ if [ ! -f "$m/$name.txt" ]; then
     exit 0
 fi
 
-new=$(slot_get "$m/$name.txt" built)
+new=$(slot_get "$m/$name.txt" built | tr -d '\r')
 old=$(slot_get "$RELEASE" built)
 if ! [ "$new" -gt "${old:-0}" ] 2>/dev/null; then
     say "The update on the boot partition is not newer than this system, removed"
