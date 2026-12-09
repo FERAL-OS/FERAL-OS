@@ -1,0 +1,32 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# List the feral OS commands. Only the ones this device has are shown.
+# usage: help               list the commands (also feral-help)
+#        help COMMAND       how to use one
+if [ -n "$1" ]; then
+    command -v "$1" >/dev/null 2>&1 || { echo "No command called $1"; exit 1; }
+    case $1 in
+        update|wifipower|brightness|textsize|gear) "$1" help ;;
+        wifi) echo "wifi asks for the network name, the password and a country code, then joins." ;;
+        *) echo "$1 has no help of its own. It does what its name says." ;;
+    esac
+    exit
+fi
+
+row() {
+    command -v "$1" >/dev/null 2>&1 || return 0
+    printf '  \033[1;32m%-11s\033[0m %s\n' "$1" "$2"
+}
+
+echo "feral OS commands"
+row update      "install the newest version, then restart"
+row wifi        "join a WiFi network"
+row wifipower   "WiFi power saving: automatic, or switch it off"
+row brightness  "screen brightness, 1 to 9 (Fn keys work too)"
+row textsize    "text size: default, large or huge"
+row gear        "power gears: eepy, loaf, zoomies"
+row passwd      "set your password, needed to turn SSH on"
+row reboot      "restart"
+row poweroff    "shut down"
+echo
+echo "Type help COMMAND for how to use one, for example: help textsize"

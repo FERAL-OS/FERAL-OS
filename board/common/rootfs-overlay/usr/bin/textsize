@@ -1,0 +1,55 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Show or change the size of the text on the screen. It is kept across reboots.
+# usage: textsize                 show it
+#        textsize default|large|huge
+#        textsize up | down       one step
+# default is the built-in font. Going back to it from another size needs a reboot.
+SAVE=${SAVE:-/etc/feral-textsize}
+SETFONT=${SETFONT:-setfont}
+TTY=${TTY:-/dev/tty0}
+usage() { sed -n 's/^# \(usage\|       \)/\1/p' "$0"; }
+
+# size name, font file, letters across by letters down
+font() {
+    case $1 in
+        large)   echo latarcyrheb-sun32 ;;
+        huge)    echo solar24x32 ;;
+    esac
+}
+size() {
+    case $1 in
+        default) echo "8x16" ;;
+        large)   echo "16x32" ;;
+        huge)    echo "24x32" ;;
+    esac
+}
+
+current=default
+[ -f "$SAVE" ] && current=$(cat "$SAVE")
+[ -n "$(size "$current")" ] || current=default
+
+case ${1:-show} in
+    show) echo "Text size $current ($(size "$current") pixels per letter)"; exit 0 ;;
+    help|-h|--help) usage; exit 0 ;;
+    up)
+        case $current in default) new=large ;; *) new=huge ;; esac ;;
+    down)
+        case $current in huge) new=large ;; *) new=default ;; esac ;;
+    default|large|huge) new=$1 ;;
+    *) usage; exit 1 ;;
+esac
+
+if [ "$new" = default ]; then
+    if [ "$current" != default ]; then
+        rm -f "$SAVE"
+        echo "Text size default. The built-in font comes back after a reboot."
+    else
+        echo "Text size default"
+    fi
+    exit 0
+fi
+
+"$SETFONT" -C "$TTY" "$(font "$new")" || { echo "Could not load the $new font"; exit 1; }
+echo "$new" > "$SAVE"
+echo "Text size $new ($(size "$new") pixels per letter)"
