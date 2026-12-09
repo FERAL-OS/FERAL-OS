@@ -1,0 +1,4 @@
+config BR2_PACKAGE_FERAL_KEYS
+	bool "feral-keys"
+	help
+	  Makes the brightness keys work.

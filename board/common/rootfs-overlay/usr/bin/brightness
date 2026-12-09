@@ -1,0 +1,32 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Show or change the screen brightness. It is kept across reboots and updates.
+# usage: brightness            show it
+#        brightness 1-9        set it (the top number depends on the screen)
+#        brightness up | down  one step
+#        brightness min | max
+BL=${BL:-$(ls -d /sys/class/backlight/* 2>/dev/null | head -n 1)}
+SAVE=${SAVE:-/etc/feral-brightness}
+usage() { sed -n 's/^# \(usage\|       \)/\1/p' "$0"; }
+
+[ -d "$BL" ] || { echo "No screen backlight found"; exit 1; }
+max=$(cat "$BL/max_brightness")
+now=$(cat "$BL/brightness")
+
+case ${1:-show} in
+    show) echo "Brightness $now of $max"; exit 0 ;;
+    help|-h|--help) usage; exit 0 ;;
+    up) new=$((now + 1)) ;;
+    down) new=$((now - 1)) ;;
+    min) new=1 ;;
+    max) new=$max ;;
+    *[!0-9]*) usage; exit 1 ;;
+    *) new=$1 ;;
+esac
+
+# never 0: a black screen cannot be turned back up
+[ "$new" -ge 1 ] || new=1
+[ "$new" -le "$max" ] || new=$max
+echo "$new" > "$BL/brightness" || exit 1
+echo "$new" > "$SAVE"
+echo "Brightness $new of $max"

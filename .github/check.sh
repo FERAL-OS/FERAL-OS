@@ -25,6 +25,7 @@ for def in "" -DTEST; do
 done
 
 gcc -Wall -Werror -o "$tmp/dock" package/feral-dock/feral-dock.c || bad "feral-dock.c"
+gcc -Wall -Wextra -Werror -o "$tmp/keys" package/feral-keys/feral-keys.c || bad "feral-keys.c"
 
 echo "== pictures"
 for png in package/feral-splash/update.png package/feral-dock/dock.png board/common/boot-logo.png; do

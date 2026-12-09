@@ -39,3 +39,8 @@ CONFIG_ROCKCHIP_THERMAL=y
 CONFIG_AXP20X_ADC=y
 CONFIG_BATTERY_AXP20X=y
 CONFIG_CHARGER_AXP20X=y
+
+# the brightness keys arrive as input events (feral-keys reads them)
+CONFIG_INPUT_EVDEV=y
+CONFIG_USB_HID=y
+CONFIG_HID_GENERIC=y
