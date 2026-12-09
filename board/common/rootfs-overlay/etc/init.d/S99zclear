@@ -2,5 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Last thing at boot, just before the login prompt: clear the built-in screen.
 # The boot logo makes the console scroll only below it until it is reset.
-[ "$1" = start ] && printf '\033c' > /dev/tty1
+[ "$1" = start ] || exit 0
+# leave the boot picture up a little longer
+sleep 3
+printf '\033c' > /dev/tty1
 exit 0
