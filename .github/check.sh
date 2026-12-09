@@ -30,7 +30,7 @@ for png in package/feral-splash/update.png board/common/boot-logo.png; do
     [ "${format:-}" = PNG ] || { bad "$png is not a PNG"; continue; }
     case $png in
         */boot-logo.png)
-            [ "$w" -lt 1280 ] && [ "$h" -lt 720 ] || bad "$png must be under 1280x720" ;;
+            [ "$w" -le 1280 ] && [ "$h" -le 720 ] || bad "$png must be at most 1280x720" ;;
     esac
 done
 

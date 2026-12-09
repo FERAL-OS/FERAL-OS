@@ -91,9 +91,10 @@ fit 960x540; keep the bottom 70 pixels clear for the progress bar. After
 changing it in a local build, run `make feral-splash-rebuild all`.
 
 The boot logo works the same way: replace `board/common/boot-logo.png`. It is
-shown at its real size, so keep it smaller than 1280x720, on a solid black
-background (not transparent), and it is reduced to 224 colours. After changing
-it in a local build, run `make linux-rebuild all`.
+shown at its real size, up to 1280x720 (not transparent), and it is reduced to
+224 colours. It is not shown if the screen area is smaller than the picture,
+such as when booting with HDMI attached and a full-screen picture. After
+changing it in a local build, run `make linux-rebuild all`.
 
 Updates never change the bootloader or the boot script. Changes to those need
 the card flashing again.
