@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Show or change the size of the text on the screen. It is kept across reboots.
 # usage: textsize                 show it
-#        textsize default|large|huge
+#        textsize default|medium|large|huge
 #        textsize up | down       one step
 # default is the built-in font. Going back to it from another size needs a reboot.
 SAVE=${SAVE:-/etc/feral-textsize}
@@ -13,6 +13,7 @@ usage() { sed -n 's/^# \(usage\|       \)/\1/p' "$0"; }
 # size name, font file, letters across by letters down
 font() {
     case $1 in
+        medium)  echo sun12x22 ;;
         large)   echo latarcyrheb-sun32 ;;
         huge)    echo solar24x32 ;;
     esac
@@ -20,6 +21,7 @@ font() {
 size() {
     case $1 in
         default) echo "8x16" ;;
+        medium)  echo "12x22" ;;
         large)   echo "16x32" ;;
         huge)    echo "24x32" ;;
     esac
@@ -33,10 +35,10 @@ case ${1:-show} in
     show) echo "Text size $current ($(size "$current") pixels per letter)"; exit 0 ;;
     help|-h|--help) usage; exit 0 ;;
     up)
-        case $current in default) new=large ;; *) new=huge ;; esac ;;
+        case $current in default) new=medium ;; medium) new=large ;; *) new=huge ;; esac ;;
     down)
-        case $current in huge) new=large ;; *) new=default ;; esac ;;
-    default|large|huge) new=$1 ;;
+        case $current in huge) new=large ;; large) new=medium ;; *) new=default ;; esac ;;
+    default|medium|large|huge) new=$1 ;;
     *) usage; exit 1 ;;
 esac
 
