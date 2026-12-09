@@ -3,7 +3,10 @@
 // On the device's own console it draws on the screen; elsewhere (SSH) it
 // prints text on stderr.
 //
-// usage: feral-splash TOTAL_BYTES [image.ppm]
+// usage: feral-splash [--hold] TOTAL_BYTES [image.ppm]
+//        feral-splash --lock       freeze the screen as it is, nothing is drawn over it
+//        feral-splash --restore    give the console back
+// With --hold the picture stays after the input ends, until --restore.
 #include <fcntl.h>
 #include <linux/fb.h>
 #include <linux/kd.h>
@@ -32,6 +35,19 @@ static void restore(void)
 	if (graphics)
 		ioctl(con, KDSETMODE, KD_TEXT);
 	graphics = 0;
+}
+
+// set the console to KD_TEXT or KD_GRAPHICS, from another process
+static int set_mode(int mode)
+{
+#ifdef TEST
+	(void)mode;
+	return 0;
+#else
+	int fd = open("/dev/tty0", O_RDWR | O_NOCTTY);
+
+	return fd < 0 || ioctl(fd, KDSETMODE, mode);
+#endif
 }
 
 static void on_signal(int sig)
@@ -158,10 +174,22 @@ static int draw_image(const char *path)
 int main(int argc, char **argv)
 {
 	static char buf[1 << 16];
-	long long total = argc > 1 ? atoll(argv[1]) : 0, done = 0;
-	int gfx, last = -1, tty = isatty(2), remote, m;
+	long long total, done = 0;
+	int gfx, last = -1, tty = isatty(2), remote, m, hold = 0;
 	ssize_t n;
 
+	while (argc > 1 && !strncmp(argv[1], "--", 2)) {
+		if (!strcmp(argv[1], "--hold"))
+			hold = 1;
+		else if (!strcmp(argv[1], "--lock"))
+			return set_mode(KD_GRAPHICS);
+		else if (!strcmp(argv[1], "--restore"))
+			return set_mode(KD_TEXT);
+		else
+			return 2;
+		argc--, argv++;
+	}
+	total = argc > 1 ? atoll(argv[1]) : 0;
 	signal(SIGPIPE, SIG_IGN);
 	gfx = open_screen() && draw_image(argc > 2 ? argv[2] : IMAGE);
 	// over ssh the screen shows the picture, so the terminal gets the bar
@@ -202,6 +230,9 @@ int main(int argc, char **argv)
 			fprintf(stderr, "\r  [%s] %3d%%", bar, pc);
 		}
 	}
+	// held: the picture stays up, whoever started this puts the console back
+	if (hold && n >= 0)
+		graphics = 0;
 	restore();
 	if (!gfx || remote)
 		fputc('\n', stderr);

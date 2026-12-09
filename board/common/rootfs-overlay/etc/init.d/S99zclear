@@ -6,4 +6,6 @@
 # leave the boot picture up a little longer
 sleep 3
 printf '\033c' > /dev/tty1
+# S01bootpic froze the screen; give the console back
+feral-splash --restore
 exit 0

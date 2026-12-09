@@ -40,8 +40,10 @@ while [ $# -gt 0 ]; do
     esac
 done
 # everything goes in the log; -q only silences the screen
+# the picture stays up until the install is finished (feral-splash --hold)
+unsplash() { command -v feral-splash >/dev/null && feral-splash --restore; }
 say() { note "update: ${*#update: }"; [ -n "$quiet" ] || { paint "$*"; echo; }; }
-fail() { say "update: $*" >&2; exit 1; }
+fail() { unsplash; say "update: $*" >&2; exit 1; }
 nothing() { rm -f "$NOTICE"; say "$@"; exit 0; }
 
 board=$(slot_get "$RELEASE" board)
@@ -49,7 +51,7 @@ board=$(slot_get "$RELEASE" board)
 name=feral-update-$board
 
 tmp=$(mktemp -d) || exit 1
-trap 'rm -rf "$tmp"' EXIT
+trap 'rm -rf "$tmp"; unsplash' EXIT
 
 if [ -n "$local" ]; then
     # an update from a file, for example one left on the boot partition
@@ -134,7 +136,7 @@ fi
 
 # the loaf cat, if it is there, passes the download through and shows progress
 show() {
-    if command -v feral-splash >/dev/null; then feral-splash "${size:-0}" ${picture:+"$picture"}; else cat; fi
+    if command -v feral-splash >/dev/null; then feral-splash --hold "${size:-0}" ${picture:+"$picture"}; else cat; fi
 }
 { if [ -n "$local" ]; then cat "$local"; else curl -fsSL "$image_url"; fi; } | show | tee "$tmp/pipe" |
     { xz -dc || touch "$tmp/bad"; } | dd of="$target" bs=4M 2>/dev/null ||
@@ -146,6 +148,7 @@ sync
 
 slot_set "$now" $next || fail "cannot write to the boot partition"
 rm -f "$NOTICE"
+unsplash
 if [ -n "$reboot" ]; then
     say "Done. Restarting in 5 seconds. If it fails to start, it comes back to this one."
     sleep 5
