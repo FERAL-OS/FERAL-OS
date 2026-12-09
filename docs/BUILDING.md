@@ -77,8 +77,10 @@ the next boot the file is moved off that partition.
 ## Updates
 
 `update` writes the newest release into whichever system is not running, then
-`reboot` switches to it. If the new one does not finish booting, power cycle and
-the old one comes back. `update --snapshot` takes untested builds too.
+restarts into it after five seconds. `update --no-reboot` stops before that, and
+`reboot` switches when you are ready. If the new one does not finish booting,
+the device restarts and the old one comes back by itself. `update --snapshot`
+takes untested builds too.
 
 PAW checks for releases once a day when WiFi is set up. `update on boot` also
 checks while booting, and `update off` stops all checking.

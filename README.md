@@ -55,7 +55,15 @@ You need a supported board and a microSD card of at least 16GB. Writing to the c
 5. Run `passwd` to set your own password, then `wifi` to join a network, then `reboot`.
 6. After that you can log in over SSH as `root`. The device's address is shown at login. On your network it appears as `FERAL-<name>-<board>`, for example `FERAL-PAW-UCONSOLE-A06`.
 
-Later versions install themselves with the `update` command. Run `update help` to see the options. See [BUILDING.md](docs/BUILDING.md) for more.
+## Using it
+
+| Command | Does |
+| --- | --- |
+| `update` | Installs the newest release, then restarts. `update --no-reboot` stops before the restart, and `update help` lists the rest. |
+| `wifi` | Joins a network. |
+| `brightness` | Shows or sets the screen brightness (uConsole). Try `brightness up`, `down`, `min`, `max` or a number. The Fn brightness keys work too, and the level is kept across reboots. |
+
+If a new version fails to start, the device falls back to the one that worked. See [BUILDING.md](docs/BUILDING.md) for more.
 
 ## Roadmap
 
