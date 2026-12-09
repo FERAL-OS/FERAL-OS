@@ -20,7 +20,7 @@ feral OS is not intended to be a commercial product.
 
 Early and in progress. As of 8 December 2026, feral OS boots to a login prompt on the uConsole A-06, on both the built-in screen and HDMI.
 
-There is nothing to download yet, but you can [build it from source](docs/BUILDING.md).
+Test builds are on the [releases page](https://github.com/FERAL-OS/FERAL-OS/releases) (marked pre-release, so expect rough edges), and you can also [build it from source](docs/BUILDING.md). See [Install](#install) below.
 
 The first release, **Ferax** (0.1.1.x), targets PAW (Peripheral Access Workstation) on the ClockworkPi uConsole with the A-06 core.
 
@@ -29,6 +29,33 @@ A [panel driver](https://github.com/FERAL-OS/uconsole-a06-cwu50-driver) for the 
 ## SD card
 
 16GB is the minimum recommended size.
+
+## Supported boards
+
+| Board | Name in file names | Status |
+| --- | --- | --- |
+| ClockworkPi uConsole, A-06 core (RK3399) | `uconsole-a06` | Works, in testing |
+
+Each board has its own image. An update for one board is refused by any other.
+
+## Install
+
+You need a supported board and a microSD card of at least 16GB. Writing to the card erases everything on it.
+
+1. On the [releases page](https://github.com/FERAL-OS/FERAL-OS/releases), download the file named `feral-<board>-<date>.img.xz`, using the board name from the table above. Only use the one for your board, and not the `feral-update` files, which are for the `update` command.
+2. Write it to the card. With [balenaEtcher](https://etcher.balena.io/) or Raspberry Pi Imager (choose "Use custom"), pick the `.img.xz` file as it is. On Linux:
+
+   ```bash
+   xz -dc feral-<board>-<date>.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
+   ```
+
+   Replace `/dev/sdX` with your card. Check with `lsblk` first, because the wrong device loses its data.
+3. Put the card in the device and switch it on. The first boot takes a little longer while the data partition grows to fill the card.
+4. Log in as `root` with the password `feral`. This password is public, so SSH stays off until you change it.
+5. Run `passwd` to set your own password, then `wifi` to join a network, then `reboot`.
+6. After that you can log in over SSH as `root`. The device's address is shown at login. On your network it appears as `FERAL-<name>-<board>`, for example `FERAL-PAW-UCONSOLE-A06`.
+
+Later versions install themselves with the `update` command. Run `update help` to see the options. See [BUILDING.md](docs/BUILDING.md) for more.
 
 ## Roadmap
 
