@@ -4,6 +4,7 @@
 # usage: update               install the newest release
 #        update --snapshot    install the newest build, tested or not
 #        update --no-reboot   install, but do not restart afterwards
+#        update --file FILE   install FILE.img.xz from disk (its .txt must be beside it)
 #        update check         only say whether there is something newer
 #        update on | off      daily check
 #        update on boot       also check while booting
@@ -16,17 +17,19 @@ NOTICE=${NOTICE:-/run/feral-update}
 OFF=${OFF:-/etc/feral-no-update-check}
 BOOT=${BOOT:-/etc/feral-update-on-boot}
 
-check_only= quiet= channel=release reboot=1
-for a; do
+check_only= quiet= channel=release reboot=1 local=
+while [ $# -gt 0 ]; do
+    a=$1; shift
     case $a in
         check) check_only=1 ;;
         -q) quiet=1 ;;
         --snapshot) channel=snapshot ;;
         --no-reboot) reboot= ;;
+        --file) local=$1; shift ;;
         off) touch "$OFF"; rm -f "$BOOT" "$NOTICE"; echo "Update checks off"; exit 0 ;;
         on)
             rm -f "$OFF" "$BOOT"
-            if [ "$2" = boot ]; then
+            if [ "$1" = boot ]; then
                 touch "$BOOT"; echo "Checking at boot and daily"
             else
                 echo "Checking daily"
@@ -48,24 +51,31 @@ name=feral-update-$board
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
 
-[ $channel = release ] && url=$API/releases/latest || url="$API/releases?per_page=20"
-code=$(curl -sSL --max-time 60 -o "$tmp/json" -w '%{http_code}' "$url") ||
-    fail "cannot reach GitHub"
-[ "$code" = 404 ] && nothing "No releases yet. Try: update --snapshot"
-[ "$code" = 200 ] || fail "GitHub said $code"
+if [ -n "$local" ]; then
+    # an update from a file, for example one left on the boot partition
+    base=${local%.img.xz}
+    [ "$base" != "$local" ] && [ -f "$local" ] && [ -f "$base.txt" ] ||
+        fail "need $local and its .txt beside it"
+    cp "$base.txt" "$tmp/info" || fail "cannot read $base.txt"
+else
+    [ $channel = release ] && url=$API/releases/latest || url="$API/releases?per_page=20"
+    code=$(curl -sSL --max-time 60 -o "$tmp/json" -w '%{http_code}' "$url") ||
+        fail "cannot reach GitHub"
+    [ "$code" = 404 ] && nothing "No releases yet. Try: update --snapshot"
+    [ "$code" = 200 ] || fail "GitHub said $code"
 
-# the newest snapshot that has a system for this board
-pick='if type == "array" then
-    map(select((.draft | not) and any(.assets[]?; .name == "'"$name"'.txt")))[0]
-    else . end'
-asset() {
-    jq -r "$pick | .assets[]? | select(.name == \"$1\") | .browser_download_url" "$tmp/json"
-}
-info_url=$(asset "$name.txt")
-image_url=$(asset "$name.img.xz")
-[ -n "$info_url" ] && [ -n "$image_url" ] || nothing "Nothing to update to yet for $board"
-curl -fsSL --max-time 60 -o "$tmp/info" "$info_url" || fail "cannot download"
-
+    # the newest snapshot that has a system for this board
+    pick='if type == "array" then
+        map(select((.draft | not) and any(.assets[]?; .name == "'"$name"'.txt")))[0]
+        else . end'
+    asset() {
+        jq -r "$pick | .assets[]? | select(.name == \"$1\") | .browser_download_url" "$tmp/json"
+    }
+    info_url=$(asset "$name.txt")
+    image_url=$(asset "$name.img.xz")
+    [ -n "$info_url" ] && [ -n "$image_url" ] || nothing "Nothing to update to yet for $board"
+    curl -fsSL --max-time 60 -o "$tmp/info" "$info_url" || fail "cannot download"
+fi
 [ "$(slot_get "$tmp/info" board)" = "$board" ] ||
     fail "that release is not made for $board; nothing changed"
 new=$(slot_get "$tmp/info" built)
@@ -74,6 +84,12 @@ size=$(slot_get "$tmp/info" size)
 commit=$(slot_get "$tmp/info" commit | cut -c1-7)
 old=$(slot_get "$RELEASE" built)
 [ "$new" -gt "${old:-0}" ] 2>/dev/null || nothing "Up to date"
+
+# a file from disk: make sure the .txt belongs to this image before anything is written
+if [ -n "$local" ]; then
+    [ "$(sha256sum < "$local" | cut -d' ' -f1)" = "$sum" ] ||
+        fail "that .txt does not match the image, or the image is damaged; nothing changed"
+fi
 
 if [ -n "$check_only" ]; then
     flag=
@@ -100,9 +116,14 @@ sha256sum < "$tmp/pipe" > "$tmp/sum" &
 hasher=$!
 # show the new version's own picture; without one, the installed one is used
 picture=
-picture_url=$(asset "$name.ppm.gz")
-if [ -n "$picture_url" ] &&
-    curl -fsSL --max-time 60 --max-filesize 4000000 -o "$tmp/picture.gz" "$picture_url" &&
+if [ -n "$local" ]; then
+    if [ -f "$base.ppm.gz" ]; then cp "$base.ppm.gz" "$tmp/picture.gz"; else rm -f "$tmp/picture.gz"; fi
+else
+    picture_url=$(asset "$name.ppm.gz")
+    [ -z "$picture_url" ] ||
+        curl -fsSL --max-time 60 --max-filesize 4000000 -o "$tmp/picture.gz" "$picture_url"
+fi
+if [ -s "$tmp/picture.gz" ] &&
     gzip -dc "$tmp/picture.gz" | head -c 4000000 > "$tmp/picture.ppm"; then
     picture=$tmp/picture.ppm
     note "update: got the new version's picture"
@@ -114,7 +135,7 @@ fi
 show() {
     if command -v feral-splash >/dev/null; then feral-splash "${size:-0}" ${picture:+"$picture"}; else cat; fi
 }
-curl -fsSL "$image_url" | show | tee "$tmp/pipe" |
+{ if [ -n "$local" ]; then cat "$local"; else curl -fsSL "$image_url"; fi; } | show | tee "$tmp/pipe" |
     { xz -dc || touch "$tmp/bad"; } | dd of="$target" bs=4M 2>/dev/null ||
     touch "$tmp/bad"
 wait $hasher

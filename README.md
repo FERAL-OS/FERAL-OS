@@ -42,11 +42,11 @@ Each board has its own image. An update for one board is refused by any other.
 
 You need a supported board and a microSD card of at least 16GB. Writing to the card erases everything on it.
 
-1. On the [releases page](https://github.com/FERAL-OS/FERAL-OS/releases), download the file named `feral-<board>-<date>.img.xz`, using the board name from the table above. Only use the one for your board, and not the `feral-update` files, which are for the `update` command.
+1. On the [releases page](https://github.com/FERAL-OS/FERAL-OS/releases), download the file named `feral-<board>-<version>.img.xz` (a snapshot has its date and time instead of a version), using the board name from the table above. Only use the one for your board, and not the `feral-update` files, which are for the `update` command.
 2. Write it to the card. With [balenaEtcher](https://etcher.balena.io/) or Raspberry Pi Imager (choose "Use custom"), pick the `.img.xz` file as it is. On Linux:
 
    ```bash
-   xz -dc feral-<board>-<date>.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
+   xz -dc feral-<board>-<version>.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
    ```
 
    Replace `/dev/sdX` with your card. Check with `lsblk` first, because the wrong device loses its data.
@@ -62,6 +62,8 @@ You need a supported board and a microSD card of at least 16GB. Writing to the c
 | `update` | Installs the newest release, then restarts. `update --no-reboot` stops before the restart, and `update help` lists the rest. |
 | `wifi` | Joins a network. |
 | `brightness` | Shows or sets the screen brightness (uConsole). Try `brightness up`, `down`, `min`, `max` or a number. The Fn brightness keys work too, and the level is kept across reboots. |
+
+To update without a network, copy `feral-update-<board>.img.xz` and `feral-update-<board>.txt` from the releases page onto the card's small boot partition (the one your computer can see) and boot it. The device installs them, deletes them and restarts.
 
 If a new version fails to start, the device falls back to the one that worked. See [BUILDING.md](docs/BUILDING.md) for more.
 

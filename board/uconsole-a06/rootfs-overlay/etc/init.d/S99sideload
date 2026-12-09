@@ -1,0 +1,54 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Install an update that was copied onto the boot partition from another
+# computer: feral-update-<board>.img.xz and feral-update-<board>.txt, both from
+# the releases page. The files are removed once installed.
+[ "$1" = start ] || exit 0
+. "${LIB:-/usr/lib/feral/slots.sh}"
+. "${LOGLIB:-/usr/lib/feral/log.sh}"
+RELEASE=${RELEASE:-/etc/feral-release}
+board=$(slot_get "$RELEASE" board)
+[ -n "$board" ] || exit 0
+name=feral-update-$board
+
+m=${BOOTDIR:-}
+if [ -z "$m" ]; then
+    m=$(mktemp -d) || exit 0
+    mount -t vfat "$(feral_disk)3" "$m" || { rmdir "$m"; exit 0; }
+    mounted=1
+fi
+finish() {
+    sync
+    [ -z "$mounted" ] || { umount "$m" && rmdir "$m"; }
+}
+
+[ -f "$m/$name.img.xz" ] || { finish; exit 0; }
+if [ ! -f "$m/$name.txt" ]; then
+    say "Found $name.img.xz on the boot partition, but $name.txt is missing too"
+    finish
+    exit 0
+fi
+
+new=$(slot_get "$m/$name.txt" built)
+old=$(slot_get "$RELEASE" built)
+if ! [ "$new" -gt "${old:-0}" ] 2>/dev/null; then
+    say "The update on the boot partition is not newer than this system, removed"
+    rm -f "$m/$name.img.xz" "$m/$name.txt" "$m/$name.ppm.gz"
+    finish
+    exit 0
+fi
+
+say "Installing the update from the boot partition"
+if update --file "$m/$name.img.xz" --no-reboot; then
+    rm -f "$m/$name.img.xz" "$m/$name.txt" "$m/$name.ppm.gz"
+    finish
+    say "Restarting in 5 seconds"
+    sleep 5
+    ${REBOOT:-reboot}
+else
+    # keep it out of the way so it is not tried on every boot
+    mv "$m/$name.img.xz" "$m/$name.img.xz.failed"
+    mv "$m/$name.txt" "$m/$name.txt.failed"
+    say "That update did not install. Renamed to .failed"
+    finish
+fi
