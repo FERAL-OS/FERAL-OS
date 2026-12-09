@@ -14,7 +14,6 @@ body() {
     printf '\033[1;33mSpecial thanks\033[0m\n'
     echo "Jessica F"
     echo "Sandy P"
-    echo "Anthropic PBC"
     echo
     printf '\033[1;33mBuilt from\033[0m\n'
     echo "Linux             GPL-2.0         kernel.org"
