@@ -6,6 +6,9 @@ CONF=/etc/wifi.conf
 
 start() {
     [ -f "$CONF" ] || { note "wifi: not set up"; return 0; }
+    # what the router and network scanners see, e.g. FERAL-PAW-UCONSOLE-A06
+    board=$(sed -n 's/^board=//p' /etc/feral-release 2>/dev/null)
+    name=$(echo "FERAL-$(hostname)${board:+-$board}" | tr 'a-z' 'A-Z')
     paint 'Starting wifi: '
     modprobe brcmfmac
     for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -14,7 +17,7 @@ start() {
     done
     [ -e /sys/class/net/wlan0 ] || note "wifi: no wlan0 after 10 seconds"
     if wpa_supplicant -B -i wlan0 -c "$CONF" -P /run/wpa_supplicant.pid >/dev/null &&
-        udhcpc -b -i wlan0 -p /run/udhcpc.wlan0.pid >/dev/null; then
+        udhcpc -b -i wlan0 -p /run/udhcpc.wlan0.pid -x "hostname:$name" >/dev/null; then
         paint OK; echo
         note "wifi: started"
     else
