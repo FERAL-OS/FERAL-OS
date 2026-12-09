@@ -68,8 +68,11 @@ else
     [ "$code" = 200 ] || fail "GitHub said $code"
 
     # the newest snapshot that has a system for this board
+    # GitHub does not list releases newest first when a proper release sits among the
+    # snapshots, so sort by the time each was published
     pick='if type == "array" then
-        map(select((.draft | not) and any(.assets[]?; .name == "'"$name"'.txt")))[0]
+        map(select((.draft | not) and any(.assets[]?; .name == "'"$name"'.txt")))
+        | sort_by(.published_at) | reverse | .[0]
         else . end'
     asset() {
         jq -r "$pick | .assets[]? | select(.name == \"$1\") | .browser_download_url" "$tmp/json"
