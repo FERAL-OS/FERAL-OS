@@ -37,7 +37,9 @@ has_ssh() {
 
 is_charging() {
     for d in "$PS"/*; do
-        [ "$(cat "$d/online" 2>/dev/null)" = 1 ] && return 0
+        # a battery's online is 1 whenever it is fitted, so only a charger counts
+        [ "$(cat "$d/type" 2>/dev/null)" != Battery ] &&
+            [ "$(cat "$d/online" 2>/dev/null)" = 1 ] && return 0
         [ "$(cat "$d/status" 2>/dev/null)" = Charging ] && return 0
     done
     return 1
