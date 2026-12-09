@@ -14,6 +14,10 @@ CONFIG_BACKLIGHT_OCP8178=y
 # Framebuffer console (needed for boot output without serial)
 CONFIG_FRAMEBUFFER_CONSOLE=y
 
+# bigger console text: 12x22 as the only built-in font
+CONFIG_FONTS=y
+CONFIG_FONT_SUN12x22=y
+
 # Rockchip suspend/SIP (patch 0001)
 CONFIG_ROCKCHIP_SIP=y
 CONFIG_ROCKCHIP_SUSPEND_MODE=y
