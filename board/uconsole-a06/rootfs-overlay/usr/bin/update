@@ -3,6 +3,7 @@
 # Update feral OS from GitHub into the system slot that is not running.
 # usage: update               install the newest release
 #        update --snapshot    install the newest build, tested or not
+#        update --no-reboot   install, but do not restart afterwards
 #        update check         only say whether there is something newer
 #        update on | off      daily check
 #        update on boot       also check while booting
@@ -15,12 +16,13 @@ NOTICE=${NOTICE:-/run/feral-update}
 OFF=${OFF:-/etc/feral-no-update-check}
 BOOT=${BOOT:-/etc/feral-update-on-boot}
 
-check_only= quiet= channel=release
+check_only= quiet= channel=release reboot=1
 for a; do
     case $a in
         check) check_only=1 ;;
         -q) quiet=1 ;;
         --snapshot) channel=snapshot ;;
+        --no-reboot) reboot= ;;
         off) touch "$OFF"; rm -f "$BOOT" "$NOTICE"; echo "Update checks off"; exit 0 ;;
         on)
             rm -f "$OFF" "$BOOT"
@@ -122,4 +124,10 @@ sync
 
 slot_set "$now" $next || fail "cannot write to the boot partition"
 rm -f "$NOTICE"
-say "Done. Type reboot to switch. If it fails to start, it comes back to this one."
+if [ -n "$reboot" ]; then
+    say "Done. Restarting in 5 seconds. If it fails to start, it comes back to this one."
+    sleep 5
+    ${REBOOT:-reboot}
+else
+    say "Done. Type reboot to switch. If it fails to start, it comes back to this one."
+fi
