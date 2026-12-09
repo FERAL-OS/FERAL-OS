@@ -11,8 +11,4 @@ xz -T0 -c rootfs.ext4 > "feral-update-$board.img.xz"
     echo "size=$(stat -c %s "feral-update-$board.img.xz")"
     echo "sha256=$(sha256sum "feral-update-$board.img.xz" | cut -d' ' -f1)"
 } > "feral-update-$board.txt"
-cp feral-update.ppm.gz "feral-update-$board.ppm.gz"
-# the old names, for cards installed before the board was in them.
-# Remove once none are left; feral-update.ppm.gz is already there.
-cp "feral-update-$board.img.xz" feral-update.img.xz
-cp "feral-update-$board.txt" feral-update.txt
+mv feral-update.ppm.gz "feral-update-$board.ppm.gz"
