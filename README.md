@@ -38,6 +38,8 @@ A [panel driver](https://github.com/FERAL-OS/uconsole-a06-cwu50-driver) for the 
 
 Each board has its own image. An update for one board is refused by any other.
 
+On the uConsole the small boot partition is 512MB on a freshly written card, and it is the part Windows can read. Cards written before that change keep a 64MB one, and `update` works the same on both.
+
 ## Install
 
 You need a supported board and a microSD card of at least 16GB. Writing to the card erases everything on it.
@@ -64,6 +66,7 @@ You need a supported board and a microSD card of at least 16GB. Writing to the c
 | `wifipower` | WiFi power saving makes SSH sluggish. By default it is switched off while you are logged in over SSH or the device is charging, and left on otherwise to save battery. `wifipower ssh off` and `wifipower charging off` turn each of those off. |
 | `brightness` | Shows or sets the screen brightness (uConsole). Try `brightness up`, `down`, `min`, `max` or a number. The Fn brightness keys work too, and the level is kept across reboots. |
 | `textsize` | Shows or sets the size of the text on screen: `textsize medium`, `large`, `huge` or `default`, or `textsize up` and `down`. The size is kept across reboots. Going back to `default` needs a reboot. |
+| `battery` | Shows the battery level, power draw, capacity, condition and time left. The PAW works the level out itself, because the chip's number is unreliable, and learns the capacity and drain of your battery as you use it. It warns at 15% and 10% and shuts down cleanly at 5%. `battery model` shows what it has learned and `battery export` prints it as CSV. Other programs can read `/run/feral/battery/status`, and scripts in `/etc/battery.d/` run on low, critical, shutdown, plugged and unplugged. |
 | `help` | Lists the commands that have help. `help textsize` shows the help of one. It also shows the shell's own built-in commands. |
 | `credits` | Who made feral OS and the open source projects it is built from. |
 
