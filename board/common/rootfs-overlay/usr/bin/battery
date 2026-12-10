@@ -4,6 +4,7 @@
 # usage: battery          show the level, power, capacity, condition and how long is left
 #        battery model    show what this battery has taught the estimate so far
 #        battery model reset   forget it and start learning again
+#        battery export   print what it has learned as CSV, to plot or keep
 #        battery help     show this
 # The chip's own percentage is not trusted. A watcher started at boot works the level
 # out itself: it counts the charge going in and out, corrects the drift from the
@@ -48,8 +49,11 @@ RESTI=${BAT_REST_UA:-150000}         # under this current the pack counts as at 
 STEPI=${BAT_STEP_UA:-400000}         # a load change this big is used to measure resistance
 LEARNI=${BAT_LEARN_MAX_UA:-3000000}      # the curve is only refined while the current is under this
 RDEF=${BAT_R_DEFAULT_MOHM:-100}      # pack resistance (milliohms) until it has been measured
+# BAT_RATED_UAH: the pack's rated charge in microamp-hours, if the board's own figure is wrong
 usage() { sed -n 's/^# \(usage\|       \)/\1/p' "$0"; }
 read1() { cat "$1" 2>/dev/null; }
+# the pack's rated charge in microamp-hours: the board.conf setting, else what the driver says
+rated_uah() { if [ -n "$BAT_RATED_UAH" ]; then echo "$BAT_RATED_UAH"; else read1 "$1/charge_full_design"; fi; }
 
 find_bat() {
     for d in "$PS"/*; do
@@ -117,6 +121,7 @@ modelfile() { if [ -s "$MW" ]; then echo "$MW"; else echo "$MODEL"; fi; }
 # minutes left from the energy above the shutdown level and the recent power draw
 instant_left() {
     efd=$(read1 "$1/energy_full_design")
+    [ -n "$BAT_RATED_UAH" ] && efd=$((BAT_RATED_UAH / 1000 * 37 / 10 * 1000))
     q=$(gauge_field 2)
     [ "${q:-0}" -gt 0 ] && efd=$((q * 37 / 10))
     p=$(read1 "$PW")
@@ -291,7 +296,7 @@ publish() {
     st2=$(read1 "$1/status")
     case $st2 in Discharging) sn=discharging ;; Charging) sn=charging ;; Full) sn=full ;; *) sn=idle ;; esac
     uv=$(read1 "$1/voltage_now"); mw=$(power_mw "$1") || mw=
-    rated=$(read1 "$1/charge_full_design"); q=$(gauge_field 2); lq=$(gauge_field 4)
+    rated=$(rated_uah "$1"); q=$(gauge_field 2); lq=$(gauge_field 4)
     ml=
     [ "$sn" = discharging ] && [ -n "$2" ] && { e=$(estimate "$1" "$2") && ml=${e%% *}; }
     set -- "$1" "$2"
@@ -340,7 +345,7 @@ show() {
         Discharging) [ -n "$mw" ] && echo "Power $(fmt_w "$mw")" ;;
         Charging) [ -n "$mw" ] && echo "Charging at $(fmt_w "$mw")" ;;
     esac
-    rated=$(read1 "$bat/charge_full_design")
+    rated=$(rated_uah "$bat")
     q=$(gauge_field 2) lq=$(gauge_field 4)
     hp=
     if [ "${lq:-0}" -ge 1 ] && [ "${rated:-0}" -gt 0 ]; then
@@ -405,6 +410,36 @@ model_show() {
     awk '$1 == "B" { printf "%s %3d%%-%3d%%  %.1f min per 1%% +/- %.1f  (%d)\n", $3, $2 * 10, $2 * 10 + 10, $4 / 60, $6 / 60, $5 }' "$f" | sort
 }
 
+# what has been learned, as CSV in three sections: summary, voltage curve, timing
+export_csv() {
+    f=$(modelfile)
+    [ -s "$f" ] || { echo "Nothing learned yet. Use it on battery and it will." >&2; return 1; }
+    bat=$(find_bat) && rated=$(rated_uah "$bat")
+    echo "# feral battery export, $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    awk -v rated="${rated:-0}" -v vmin="$VMIN" -v vmax="$VMAX" '
+        $1 == "S" { q = $4; lq = $9 }
+        $1 == "R" { r = $2; rn = $3; rb = $4 }
+        $1 == "C" { cv[$2] = $3; cn[$2] = $4; kmax = ($2 > kmax) ? $2 : kmax; hc = 1 }
+        $1 == "B" { bb[nb++] = $0 }
+        END {
+            print "# section: summary"
+            print "key,value"
+            if (q) print "capacity_uah," q
+            if (rated) print "rated_uah," rated
+            if (q && rated) printf "health_percent,%d\n", q * 100 / rated
+            print "full_discharges_learned," lq + 0
+            if (rn) { print "resistance_mohm," r; print "resistance_readings," rn; if (rb) print "resistance_baseline_mohm," rb }
+            print ""
+            print "# section: curve (charge left at rest, 0 to 1, against voltage)"
+            print "knot,voltage_mv,charge_fraction,refinements"
+            if (hc) for (k = 0; k <= kmax; k++) printf "%d,%d,%.4f,%d\n", k, (vmin + k / kmax * (vmax - vmin)) / 1000, cv[k], cn[k]
+            print ""
+            print "# section: timing (setting is gear and brightness step, such as g3b2)"
+            print "percent_from,percent_to,setting,seconds_per_percent,samples,mean_abs_deviation_seconds"
+            for (n = 0; n < nb; n++) { split(bb[n], x, " "); printf "%d,%d,%s,%d,%d,%d\n", x[2] * 10, x[2] * 10 + 10, x[3], x[4], x[5], x[6] }
+        }' "$f"
+}
+
 # every screen and ssh session, in red
 say() {
     for t in $TTYS; do
@@ -433,7 +468,7 @@ watch() {
     mkdir -p "$WORK" "$(dirname "$LOG")" "$(dirname "$PW")" "$(dirname "$GF")" 2>/dev/null
     : > "$LOG"
     ensure_mw
-    RATED=$(read1 "$bat/charge_full_design")
+    RATED=$(rated_uah "$bat")
     trap 'gauge stop 0 0 x 0 >/dev/null; flush; exit 0' TERM INT
     # the gauge needs the current and the rated charge; without them the chip is all there is
     have=
@@ -532,7 +567,8 @@ case ${1:-show} in
             "") model_show; exit 0 ;;
             *) usage; exit 1 ;;
         esac ;;
-    gauge) ensure_mw; RATED=${RATED:-$(read1 "$(find_bat)/charge_full_design")}; shift; gauge "$@"; exit $? ;;
+    export) export_csv; exit $? ;;
+    gauge) ensure_mw; RATED=${RATED:-$(rated_uah "$(find_bat)")}; shift; gauge "$@"; exit $? ;;
     learn) ensure_mw; learn "$2" "$3" "$4"; flush; exit 0 ;;
     watch) watch ;;
     help | -h | --help) usage; exit 0 ;;
