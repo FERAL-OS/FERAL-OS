@@ -4,6 +4,7 @@
 # usage: battery          show the level, power, capacity, condition and how long is left
 #        battery model    show what this battery has taught the estimate so far
 #        battery model reset   forget it and start learning again
+#        battery power    show how many watts each gear and brightness uses, as learned
 #        battery export   print what it has learned as CSV, to plot or keep
 #        battery help     show this
 # The chip's own percentage is not trusted. A watcher started at boot works the level
@@ -410,6 +411,35 @@ model_show() {
     awk '$1 == "B" { printf "%s %3d%%-%3d%%  %.1f min per 1%% +/- %.1f  (%d)\n", $3, $2 * 10, $2 * 10 + 10, $4 / 60, $6 / 60, $5 }' "$f" | sort
 }
 
+# the watts each gear and brightness uses, worked out from how long each 1% took
+power_table() {
+    f=$(modelfile)
+    [ -s "$f" ] || { echo "Nothing learned yet. Use it on battery and it will."; return 0; }
+    awk '
+        $1 == "S" { q = $4; lq = $9 }
+        $1 == "B" && $4 > 0 { k[$3] = 1; n[$3] += $5; sp[$3, $2] = $4 }
+        END {
+            if (!q) { print "Nothing learned yet. Use it on battery and it will."; exit }
+            for (key in k) {
+                tot = 0; cnt = 0; mn = 1e9; mx = 0
+                for (c in sp) {
+                    split(c, a, SUBSEP)
+                    if (a[1] != key) continue
+                    # the energy in 1% (charge times 3.7 V over 100) divided by the seconds it took
+                    w = q * 133.2 / sp[c] / 1000000; tot += w; cnt++
+                    if (w < mn) mn = w
+                    if (w > mx) mx = w
+                }
+                g = substr(key, 2, 1); b = substr(key, 4, 1)
+                gl = (g == "x") ? "" : "gear " g ", "
+                bl = (b == 1) ? "dim" : (b == 2) ? "medium" : "bright"
+                rg = (mx - mn >= 0.15) ? sprintf(" (%.1f to %.1f)", mn, mx) : ""
+                printf "%s|%s%s screen: %.1f W%s, %d timed\n", key, gl, bl, tot / cnt, rg, n[key]
+            }
+            if (!lq) print "~|Worked out from the rated capacity, not yet measured."
+        }' "$f" | sort | cut -d'|' -f2-
+}
+
 # what has been learned, as CSV in three sections: summary, voltage curve, timing
 export_csv() {
     f=$(modelfile)
@@ -435,8 +465,12 @@ export_csv() {
             if (hc) for (k = 0; k <= kmax; k++) printf "%d,%d,%.4f,%d\n", k, (vmin + k / kmax * (vmax - vmin)) / 1000, cv[k], cn[k]
             print ""
             print "# section: timing (setting is gear and brightness step, such as g3b2)"
-            print "percent_from,percent_to,setting,seconds_per_percent,samples,mean_abs_deviation_seconds"
-            for (n = 0; n < nb; n++) { split(bb[n], x, " "); printf "%d,%d,%s,%d,%d,%d\n", x[2] * 10, x[2] * 10 + 10, x[3], x[4], x[5], x[6] }
+            print "percent_from,percent_to,setting,seconds_per_percent,samples,mean_abs_deviation_seconds,watts"
+            for (n = 0; n < nb; n++) {
+                split(bb[n], x, " ")
+                w = (x[4] > 0 && q > 0) ? q * 133.2 / x[4] / 1000000 : 0
+                printf "%d,%d,%s,%d,%d,%d,%.2f\n", x[2] * 10, x[2] * 10 + 10, x[3], x[4], x[5], x[6], w
+            }
         }' "$f"
 }
 
@@ -567,6 +601,7 @@ case ${1:-show} in
             "") model_show; exit 0 ;;
             *) usage; exit 1 ;;
         esac ;;
+    power) power_table; exit $? ;;
     export) export_csv; exit $? ;;
     gauge) ensure_mw; RATED=${RATED:-$(rated_uah "$(find_bat)")}; shift; gauge "$@"; exit $? ;;
     learn) ensure_mw; learn "$2" "$3" "$4"; flush; exit 0 ;;
