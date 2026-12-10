@@ -16,3 +16,6 @@ elif [ -f /etc/wifi.conf ]; then
     printf '\033[33m%s\033[0m\n' "IP: none yet, WiFi may still be connecting"
 fi
 unset feral_ip
+feral_bat=$(battery line 2>/dev/null)
+[ -n "$feral_bat" ] && printf '\033[33m%s\033[0m\n' "Battery: $feral_bat"
+unset feral_bat
