@@ -1,29 +1,53 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Battery level, a warning when it runs low, and a clean shutdown before it runs out.
-# usage: battery          show the level, what it is doing and roughly how long is left
+# usage: battery          show the level, power, capacity, condition and how long is left
 #        battery model    show what this battery has taught the estimate so far
 #        battery model reset   forget it and start learning again
 #        battery help     show this
-# A watcher started at boot warns at 15% and 10%. At 5% on battery it powers off
-# cleanly, so the card is not left half written. Plugging in the charger stops that.
-# It also times every 1% that drains, for each gear and screen brightness, and uses
-# that to predict the time left for this exact battery. Until it has learned enough
-# it falls back to a simple guess from the last half hour.
+# The chip's own percentage is not trusted. A watcher started at boot works the level
+# out itself: it counts the charge going in and out, corrects the drift from the
+# voltage (allowing for how much the load makes it sag), and learns this pack's real
+# capacity and voltage curve from a full discharge. It warns at 15% and 10%, and at 5%
+# (or when the corrected voltage is empty) it powers off cleanly. Plugging in the
+# charger stops that. It also times each 1% for each gear and screen brightness to
+# predict the time left, falling back to the power draw until it has learned enough.
+# Other programs can read the current values from /run/feral/battery/ (one file per
+# value, and status with all of them as key=value lines), and put a script in
+# /etc/battery.d/ to be run on low, critical, shutdown, plugged and unplugged.
 BOARDCONF=${BOARDCONF:-/usr/lib/feral/board.conf}
 [ -r "$BOARDCONF" ] && . "$BOARDCONF"
 PS=${PS:-/sys/class/power_supply}
-PW=${PW:-/run/feral-battery-power}
-LOG=${LOG:-/run/feral-battery}
+RUNDIR=${RUNDIR:-/run/feral/battery}
+HOOKDIR=${HOOKDIR:-/etc/battery.d}
+# the watcher's own working files, kept out of the way of the values other programs read
+WORK=${WORK:-$RUNDIR/work}
+PW=${PW:-$WORK/power}
+GF=${GF:-$WORK/soc}
+LOG=${LOG:-$WORK/drain}
+MW=${MW:-$WORK/model}
+# what survives a reboot (/etc is kept on the data partition)
 MODEL=${MODEL:-/etc/feral-battery-model}
-MW=${MW:-/run/feral-battery-model}
 BL=${BL:-$(ls -d /sys/class/backlight/* 2>/dev/null | head -n 1)}
 NAP=${NAP:-30}
 SETTLE=${SETTLE:-180}
 SHORT=${SHORT:-5}
 POWEROFF=${POWEROFF:-poweroff}
 TTYS=${TTYS:-"/dev/tty1 /dev/pts/*"}
-WARN1=15 WARN2=10 CRIT=${BAT_CRIT:-5} GUARD=${BAT_GUARD_UV:-3600000}
+# What a board can set in board.conf. The defaults suit one lithium-ion cell, or several in parallel.
+WARN1=${BAT_WARN1:-15} WARN2=${BAT_WARN2:-10} CRIT=${BAT_CRIT:-5}   # percent
+EMPTY=${BAT_EMPTY_UV:-3350000}       # corrected volts at which to power off whatever the level says
+FULLV=${BAT_FULL_UV:-4180000}        # at or above this, with the charge current down, the pack is full
+FULLI=${BAT_FULL_UA:-200000}         # "down" means below this current
+VMIN=${BAT_CURVE_MIN_UV:-3000000}    # the voltage range of the curve below
+VMAX=${BAT_CURVE_MAX_UV:-4200000}
+CURVE=${BAT_CURVE:-"0 .003 .008 .015 .03 .06 .12 .22 .40 .60 .78 .91 1"}  # charge left (0 to 1), evenly spaced from VMIN to VMAX, at rest
+LEARNV=${BAT_LEARN_UV:-3550000}      # capacity is learned where the corrected voltage first falls this low
+STEEPV=${BAT_STEEP_UV:-3700000}      # below this the curve is steep, so the voltage is trusted more
+RESTI=${BAT_REST_UA:-150000}         # under this current the pack counts as at rest
+STEPI=${BAT_STEP_UA:-400000}         # a load change this big is used to measure resistance
+LEARNI=${BAT_LEARN_MAX_UA:-3000000}      # the curve is only refined while the current is under this
+RDEF=${BAT_R_DEFAULT_MOHM:-100}      # pack resistance (milliohms) until it has been measured
 usage() { sed -n 's/^# \(usage\|       \)/\1/p' "$0"; }
 read1() { cat "$1" 2>/dev/null; }
 
@@ -51,6 +75,8 @@ fmt_dur() {
     fi
 }
 fmt_mins() { echo "about $(fmt_dur "$1")"; }
+fmt_w() { printf '%d.%d W' $(($1 / 1000)) $(($1 % 1000 / 100)); }
+fmt_ah() { printf '%d.%d Ah' $(($1 / 1000000)) $(($1 % 1000000 / 100000)); }
 
 # the gear (if this board has gears) and the screen brightness in three steps
 key() {
@@ -86,18 +112,100 @@ power_mw() {
     echo $((v / 1000 * (i / 1000) / 1000))
 }
 
-fmt_w() { printf '%d.%d W' $(($1 / 1000)) $(($1 % 1000 / 100)); }
+modelfile() { if [ -s "$MW" ]; then echo "$MW"; else echo "$MODEL"; fi; }
 
-# minutes left from the rated energy and the recent power draw
+# minutes left from the energy above the shutdown level and the recent power draw
 instant_left() {
     efd=$(read1 "$1/energy_full_design")
+    q=$(gauge_field 2)
+    [ "${q:-0}" -gt 0 ] && efd=$((q * 37 / 10))
     p=$(read1 "$PW")
     [ "${p:-0}" -gt 0 ] || p=$(power_mw "$1") || return 1
     [ "${efd:-0}" -gt 0 ] && [ "${p:-0}" -gt 0 ] && [ "$2" -gt "$CRIT" ] || return 1
     echo $((($2 - CRIT) * efd * 60 / 100 / (p * 1000)))
 }
 
-modelfile() { if [ -s "$MW" ]; then echo "$MW"; else echo "$MODEL"; fi; }
+# field N of the gauge's last result: permille, capacity, charge left, cycles learned, chain, volts
+gauge_field() { [ -s "$GF" ] && awk -v n="$1" '{ print $n }' "$GF"; }
+
+# the level worked out from the current. MODE is step, boot or stop.
+# A cell's rest voltage tells its charge, so the voltage corrects the count and the count
+# fills in where the voltage is flat. Prints: permille capacity charge cycles chain volts
+gauge() {
+    ri=$(awk '$1 == "R" && $3 >= 5 { print $2 }' "$MW" 2>/dev/null)
+    awk -v mode="$1" -v v="$2" -v i="$3" -v st="$4" -v dt="$5" -v rated="$RATED" -v rmo="${ri:-$RDEF}" -v out="$MW.tmp" -v vmin="$VMIN" -v vmax="$VMAX" -v curve="$CURVE" -v fullv="$FULLV" -v fulli="$FULLI" -v learnv="$LEARNV" -v steepv="$STEEPV" -v resti="$RESTI" -v learni="$LEARNI" '
+    # the starting curve at a position t from 0 (VMIN) to 1 (VMAX)
+    function pfrac(t,   pos, j, f) {
+        if (t <= 0) return pr[1]
+        if (t >= 1) return pr[np]
+        pos = t * (np - 1); j = int(pos); f = pos - j
+        return pr[j + 1] * (1 - f) + pr[j + 2] * f
+    }
+    function prior(x) { return pfrac((x - vmin) / (vmax - vmin)) }
+    # the learned curve has 25 knots across the range
+    function interp(x,   k, f) {
+        x = (x - vmin) / (vmax - vmin) * 24
+        if (x <= 0) return c[0]
+        if (x >= 24) return c[24]
+        k = int(x); f = x - k
+        return c[k] * (1 - f) + c[k + 1] * f
+    }
+    BEGIN { np = split(curve, pr, " "); if (np < 2) { np = split("0 1", pr, " ") } }
+    $1 == "S" { qrem = $2; qc = $3; q = $4; chain = $5; restc = $6; qout = $7; qdone = $8; lq = $9; clean = $10; hs = 1; next }
+    $1 == "C" { c[$2] = $3; cn[$2] = $4; hc = 1; next }
+    { other[no++] = $0 }
+    END {
+        if (!hc) for (k = 0; k <= 24; k++) { cn[k] = 0; c[k] = pfrac(k / 24) }
+        iabs = (i < 0) ? -i : i
+        if (st == "Discharging") voc = v + iabs * rmo / 1000
+        else if (st == "Charging") voc = v - iabs * rmo / 1000
+        else voc = v
+        if (!hs) { q = rated; qrem = interp(voc) * q; qc = qrem; chain = 0; restc = 0; qout = 0; qdone = 0; lq = 0; clean = 0 }
+        if (mode == "stop") clean = 1
+        else if (mode == "boot") {
+            if (hs && st != "Charging") {
+                if (clean == 1) qrem += 0.3 * (interp(voc) * q - qrem)
+                else { qrem = interp(voc) * q; chain = 0 }
+            }
+            clean = 0; restc = 0
+        } else {
+            dq = iabs * dt / 3600
+            if (st == "Discharging") { qrem -= dq; qc -= dq; qout += dq }
+            else if (st == "Charging") { qrem += dq; qc += dq }
+            restc = (iabs < resti) ? restc + dt / 30 : 0
+            if (st != "Charging") {
+                kf = ((restc >= 10) ? 0.05 : (voc < steepv ? 0.02 : 0.003)) * dt / 30
+                if (kf > 0.2) kf = 0.2
+                qrem += kf * (interp(voc) * q - qrem)
+            }
+            if (st == "Full" || (st == "Charging" && v >= fullv && iabs < fulli)) { qrem = q; qc = q; chain = 1; qout = 0; qdone = 0 }
+            if (st == "Discharging" && chain == 1) {
+                # after the capacity is known, each discharge from full also corrects the curve
+                if (lq >= 1 && iabs <= learni) {
+                    sc = qc / q; kk = int((voc - vmin) / (vmax - vmin) * 24 + 0.5)
+                    if (kk >= 0 && kk <= 24 && sc >= 0 && sc <= 1) { c[kk] += 0.03 * (sc - c[kk]); cn[kk]++ }
+                }
+                # the capacity is the charge counted out since full, plus what the voltage says is left
+                if (!qdone && voc <= learnv && qout > 0.5 * q) {
+                    # the starting curve, not the learned one, so the capacity cannot drift by feeding on itself
+                    qn = qout / (1 - prior(voc))
+                    if (qn > 0.3 * rated && qn < 1.3 * rated) { q = lq ? (q + qn) / 2 : qn; lq++; qdone = 1 }
+                }
+            }
+            if (qrem < 0) qrem = 0
+            if (qrem > q) qrem = q
+        }
+        for (k = 1; k <= 24; k++) if (c[k] < c[k - 1]) c[k] = c[k - 1]
+        for (n = 0; n < no; n++) print other[n] > out
+        printf "S %d %d %d %d %.2f %d %d %d %d\n", qrem, qc, q, chain, restc, qout, qdone, lq, clean > out
+        for (k = 0; k <= 24; k++) printf "C %d %.4f %d\n", k, c[k], cn[k] > out
+        printf "%d %d %d %d %d %d\n", 1000 * qrem / q + 0.5, q, qrem, lq, chain, voc
+    }' "$MW" 2>/dev/null || return 1
+    mv "$MW.tmp" "$MW"
+}
+
+# the shared work file must exist before anything learns
+ensure_mw() { mkdir -p "$(dirname "$MW")" 2>/dev/null; [ -e "$MW" ] || { [ -s "$MODEL" ] && cp "$MODEL" "$MW"; } || : > "$MW"; }
 
 # seconds, how many of the remaining percents have real data, how many remain,
 # total samples, the spread in seconds, and the fewest samples in any cell used
@@ -121,6 +229,7 @@ model_left() {
 
 # add one timed percent: band 0 to 9, key, seconds
 learn() {
+    ensure_mw
     awk -v band="$1" -v key="$2" -v s="$3" '
         $1 == "B" && $2 == band && $3 == key {
             n = $5; dev = s - $4; if (dev < 0) dev = -dev
@@ -133,27 +242,10 @@ learn() {
     mv "$MW.tmp" "$MW"
 }
 
-# the voltage this cell really has at the shutdown level
-learn_volts() {
-    awk -v v="$1" '
-        $1 == "V" { n = $3; a = ($2 * n + v) / (n + 1); printf "V %d %d\n", a, (n < 20 ? n + 1 : n); f = 1; next }
-        { print }
-        END { if (!f) printf "V %d 1\n", v }' "$MW" 2>/dev/null > "$MW.tmp" || return 1
-    mv "$MW.tmp" "$MW"
-}
-
-# energy (microwatt hours) that one 1% really took out of this cell
-learn_health() {
-    awk -v e="$1" '
-        $1 == "H" { n = $3; a = (n < 5) ? ($2 * n + e) / (n + 1) : $2 * 0.8 + e * 0.2; printf "H %d %d\n", a, n + 1; f = 1; next }
-        { print }
-        END { if (!f) printf "H %d 1\n", e }' "$MW" 2>/dev/null > "$MW.tmp" || return 1
-    mv "$MW.tmp" "$MW"
-}
-
 # internal resistance in milliohms for the whole pack: a mean at first, then recent readings.
 # The tenth reading is kept as the baseline to measure ageing against.
 learn_res() {
+    ensure_mw
     awk -v r="$1" '
         $1 == "R" { n = $3; a = (n < 10) ? ($2 * n + r) / (n + 1) : $2 * 0.9 + r * 0.1
             base = $4; if (n + 1 == 10 && base == 0) base = a
@@ -163,27 +255,84 @@ learn_res() {
     mv "$MW.tmp" "$MW"
 }
 
-# above this voltage the gauge is wrong when it says empty
-volt_limit() {
-    set -- $(awk '$1 == "V" { print $2, $3 }' "$(modelfile)" 2>/dev/null)
-    lim=$GUARD
-    if [ -n "$1" ] && [ "${2:-0}" -ge 3 ]; then
-        lim=$(($1 + 200000))
-        [ "$lim" -lt 3500000 ] && lim=3500000
-        [ "$lim" -gt 3800000 ] && lim=3800000
-    fi
-    echo "$lim"
-}
-
 flush() {
     [ -s "$MW" ] || return 0
     cp "$MW" "$MODEL.tmp" 2>/dev/null && mv "$MODEL.tmp" "$MODEL"
 }
 
+# the time left, by the best method that has enough to go on: minutes, spread, method and a word on how sure
+estimate() {
+    if m=$(model_left "$2" "$(key)"); then
+        set -- "$1" "$2" $m
+        if [ "$5" -gt 0 ] && [ $(($4 * 2)) -ge "$5" ] && [ "$8" -ge 3 ]; then
+            sure="not very sure"
+            [ $(($7 * 4)) -le "$3" ] && sure="fairly sure"
+            [ $(($7 * 10)) -le "$3" ] && [ $(($4 * 10)) -ge $(($5 * 8)) ] && [ "$8" -ge 5 ] && sure=sure
+            sp=$(($7 / 60)); [ "$sp" -ge 1 ] || sp=1
+            echo "$(($3 / 60)) $sp learned $sure"
+            return 0
+        fi
+        mins=$(($3 / 60)) known=$(($6 >= 3)) cnt=$5
+        set -- "$1" "$2"
+    else
+        known=0 cnt=0
+    fi
+    if i=$(instant_left "$1" "$2"); then echo "$i 0 instant"
+    elif i=$(simple_left); then echo "$i 0 simple"
+    elif [ "$cnt" -gt 0 ] && [ "$known" = 1 ]; then echo "$mins 0 guess"
+    else return 1
+    fi
+}
+
+# one file per value for other programs, and all of them together in status
+put() { printf '%s\n' "$2" > "$RUNDIR/.$1.tmp" && mv "$RUNDIR/.$1.tmp" "$RUNDIR/$1"; }
+publish() {
+    mkdir -p "$RUNDIR" 2>/dev/null || return 0
+    st2=$(read1 "$1/status")
+    case $st2 in Discharging) sn=discharging ;; Charging) sn=charging ;; Full) sn=full ;; *) sn=idle ;; esac
+    uv=$(read1 "$1/voltage_now"); mw=$(power_mw "$1") || mw=
+    rated=$(read1 "$1/charge_full_design"); q=$(gauge_field 2); lq=$(gauge_field 4)
+    ml=
+    [ "$sn" = discharging ] && [ -n "$2" ] && { e=$(estimate "$1" "$2") && ml=${e%% *}; }
+    set -- "$1" "$2"
+    rm -f "$RUNDIR/status.tmp"
+    {
+        echo "percent=$2"
+        echo "state=$sn"
+        [ -n "$uv" ] && echo "voltage_mv=$((uv / 1000))"
+        [ -n "$mw" ] && echo "power_mw=$mw"
+        [ -n "$ml" ] && echo "minutes_left=$ml"
+        [ "${lq:-0}" -ge 1 ] && { echo "capacity_mah=$((q / 1000))"; [ "${rated:-0}" -gt 0 ] && echo "health_percent=$((q * 100 / rated))"; echo "cycles_learned=$lq"; }
+        c=$(read1 "$1/capacity"); [ -n "$c" ] && echo "chip_percent=$c"
+        r=$(awk '$1 == "R" && $3 >= 5 { print $2 }' "$(modelfile)" 2>/dev/null); [ -n "$r" ] && echo "resistance_mohm=$r"
+        echo "updated=$(date +%s)"
+    } > "$RUNDIR/status.tmp"
+    # each value as its own file, taken from the same snapshot
+    for k in percent state voltage_mv power_mw minutes_left capacity_mah health_percent cycles_learned chip_percent resistance_mohm updated; do
+        v=$(sed -n "s/^$k=//p" "$RUNDIR/status.tmp")
+        if [ -n "$v" ]; then put "$k" "$v"; else rm -f "$RUNDIR/$k"; fi
+    done
+    mv "$RUNDIR/status.tmp" "$RUNDIR/status"
+}
+
+# run the scripts other programs left in HOOKDIR, in the background
+hook() {
+    for h in "$HOOKDIR"/*; do
+        [ -f "$h" ] && [ -x "$h" ] && "$h" "$1" "${cap:-}" >/dev/null 2>&1 &
+    done
+}
+
 show() {
     bat=$(find_bat) || { echo "No battery found"; exit 1; }
-    cap=$(read1 "$bat/capacity")
-    echo "Battery ${cap:-?}% ($(state "$bat"))"
+    chip=$(read1 "$bat/capacity")
+    pm=$(gauge_field 1)
+    cap=$chip
+    [ -n "$pm" ] && cap=$(((pm + 5) / 10))
+    if [ -n "$pm" ] && [ -n "$chip" ] && [ "$chip" != "$cap" ]; then
+        echo "Battery ${cap:-?}% ($(state "$bat")), the chip says $chip%"
+    else
+        echo "Battery ${cap:-?}% ($(state "$bat"))"
+    fi
     uv=$(read1 "$bat/voltage_now")
     [ -n "$uv" ] && printf 'Voltage %d.%02d V\n' $((uv / 1000000)) $((uv % 1000000 / 10000))
     mw=$(power_mw "$bat") || mw=
@@ -191,15 +340,17 @@ show() {
         Discharging) [ -n "$mw" ] && echo "Power $(fmt_w "$mw")" ;;
         Charging) [ -n "$mw" ] && echo "Charging at $(fmt_w "$mw")" ;;
     esac
-    efd=$(read1 "$bat/energy_full_design")
-    h=$(awk '$1 == "H" && $3 >= 5 { print $2, $3 }' "$(modelfile)" 2>/dev/null)
-    hp= hn=0
-    if [ -n "$h" ] && [ "${efd:-0}" -gt 0 ]; then
-        set -- $h
-        hp=$(($1 * 10000 / efd)) hn=$2
-        echo "Health about $hp% of rated capacity, from $hn timed percents"
+    rated=$(read1 "$bat/charge_full_design")
+    q=$(gauge_field 2) lq=$(gauge_field 4)
+    hp=
+    if [ "${lq:-0}" -ge 1 ] && [ "${rated:-0}" -gt 0 ]; then
+        hp=$((q * 100 / rated))
+        echo "Capacity $(fmt_ah "$q"), $hp% of rated, learned from $lq full discharge$([ "$lq" -gt 1 ] && echo s)"
+    elif [ -n "$pm" ]; then
+        echo "Capacity not measured yet: charge to full, then run it down once"
     fi
     set -- $(awk '$1 == "R" && $3 >= 5 { print $2, $3, $4 }' "$(modelfile)" 2>/dev/null)
+    ra= rb=
     if [ -n "$1" ]; then
         ra=$1 rb=$3
         if [ "${rb:-0}" -gt 0 ]; then
@@ -208,7 +359,7 @@ show() {
             echo "Internal resistance about $ra mOhm"
         fi
     fi
-    if [ -n "$hp" ] && [ "$hn" -ge 10 ]; then
+    if [ -n "$hp" ] && [ "$lq" -ge 2 ]; then
         worn= resw=
         [ "$hp" -lt 80 ] && worn=1
         [ "$hp" -lt 90 ] && [ -n "$ra" ] && [ "${rb:-0}" -gt 0 ] && [ $((ra * 100)) -ge $((rb * 150)) ] && worn=1 resw=1
@@ -225,25 +376,15 @@ show() {
     [ "$(read1 "$bat/status")" = Discharging ] || return 0
     [ -n "$cap" ] || return 0
     msg=
-    if m=$(model_left "$cap" "$(key)"); then
-        set -- $m
-        if [ "$3" -gt 0 ] && [ $(($2 * 2)) -ge "$3" ] && [ "$6" -ge 3 ]; then
-            sure="not very sure"
-            [ $(($5 * 4)) -le "$1" ] && sure="fairly sure"
-            [ $(($5 * 10)) -le "$1" ] && [ $(($2 * 10)) -ge $(($3 * 8)) ] && [ "$6" -ge 5 ] && sure=sure
-            pm=$(($5 / 60)); [ "$pm" -ge 1 ] || pm=1
-            msg="$(fmt_mins $(($1 / 60))) +/- $(fmt_dur "$pm"), $sure, learned from this battery"
-        elif i=$(instant_left "$bat" "$cap"); then
-            msg="$(fmt_mins "$i"), instant estimate from the power draw"
-        elif s=$(simple_left); then
-            msg="$(fmt_mins "$s"), rough guess"
-        elif [ "$3" -gt 0 ] && [ "$4" -ge 3 ]; then
-            msg="$(fmt_mins $(($1 / 60))), a guess, still learning"
-        fi
-    elif i=$(instant_left "$bat" "$cap"); then
-        msg="$(fmt_mins "$i"), instant estimate from the power draw"
-    elif s=$(simple_left); then
-        msg="$(fmt_mins "$s"), rough guess"
+    if e=$(estimate "$bat" "$cap"); then
+        set -- $e
+        mins=$1 sp=$2 how=$3; shift 3
+        case $how in
+            learned) msg="$(fmt_mins "$mins") +/- $(fmt_dur "$sp"), $*, learned from this battery" ;;
+            instant) msg="$(fmt_mins "$mins"), instant estimate from the power draw" ;;
+            simple) msg="$(fmt_mins "$mins"), rough guess" ;;
+            guess) msg="$(fmt_mins "$mins"), a guess, still learning" ;;
+        esac
     fi
     echo "Time left ${msg:-not known yet, it needs a few minutes on battery}"
 }
@@ -253,14 +394,13 @@ model_show() {
     [ -s "$f" ] || { echo "Nothing learned yet. Use it on battery and it will."; return 0; }
     awk '
         $1 == "B" { bins++; n += $5 }
-        $1 == "V" { v = $2; vn = $3 }
-        $1 == "H" { h = $2; hn = $3 }
         $1 == "R" { r = $2; rn = $3; rb = $4 }
+        $1 == "S" { q = $4; lq = $9 }
+        $1 == "C" { if ($4 > 0) kc++ }
         END {
             printf "%d timed percents in %d settings\n", n, bins
-            if (hn) printf "Energy per 1%%: %.3f Wh (%d timed percents)\n", h / 1000000, hn
+            if (q) printf "Capacity %.2f Ah, learned from %d full discharges; voltage curve refined at %d points\n", q / 1000000, lq, kc
             if (rn) printf "Internal resistance: %d mOhm (%d readings, baseline %d)\n", r, rn, rb
-            if (vn) printf "Voltage at the shutdown level: %d.%02d V (%d readings)\n", v / 1000000, v % 1000000 / 10000, vn
         }' "$f"
     awk '$1 == "B" { printf "%s %3d%%-%3d%%  %.1f min per 1%% +/- %.1f  (%d)\n", $3, $2 * 10, $2 * 10 + 10, $4 / 60, $6 / 60, $5 }' "$f" | sort
 }
@@ -277,77 +417,95 @@ shutdown_soon() {
     i=0
     while [ $i -lt 6 ]; do
         sleep "$SHORT"
-        [ "$(read1 "$1/status")" = Discharging ] || { say "Charger connected. Staying on."; return; }
+        [ "$(read1 "$1/status")" = Discharging ] || { say "Charger connected. Staying on."; return 1; }
         i=$((i + 1))
     done
     say "Shutting down now."
+    hook shutdown
+    [ -n "$(ls "$HOOKDIR" 2>/dev/null)" ] && sleep "$SHORT"
     flush
     $POWEROFF
+    return 0
 }
 
 watch() {
     bat=$(find_bat) || exit 0
+    mkdir -p "$WORK" "$(dirname "$LOG")" "$(dirname "$PW")" "$(dirname "$GF")" 2>/dev/null
     : > "$LOG"
-    [ -s "$MODEL" ] && cp "$MODEL" "$MW"
-    [ -e "$MW" ] || : > "$MW"
-    trap 'flush; exit 0' TERM INT
-    w1= w2= low=0 lcap= lkey= lt=0 ok=0 dirty= polls=0 settle=0 pe= pnow= eint=0 pv= pi=0 pcap=
+    ensure_mw
+    RATED=$(read1 "$bat/charge_full_design")
+    trap 'gauge stop 0 0 x 0 >/dev/null; flush; exit 0' TERM INT
+    # the gauge needs the current and the rated charge; without them the chip is all there is
+    have=
+    [ "${RATED:-0}" -gt 0 ] && [ -r "$bat/current_now" ] && have=1
+    gnow= polls=0 ndt=${NAP%%.*}
+    [ "${ndt:-0}" -ge 1 ] || ndt=1
+    w1= w2= low=0 lcap= lkey= lt=0 ok=0 dirty= settle=0 pe= pnow= pv= pi=0 pcap= pst= gone=
+    [ -n "$have" ] && gauge boot "$(read1 "$bat/voltage_now")" "$(read1 "$bat/current_now")" "$(read1 "$bat/status")" 0 > /dev/null
     while :; do
-        cap=$(read1 "$bat/capacity")
+        st=$(read1 "$bat/status")
         now=$(date +%s)
-        if [ "$(read1 "$bat/status")" = Discharging ] && [ -n "$cap" ]; then
+        cap=$(read1 "$bat/capacity") voc=
+        if [ -n "$have" ]; then
+            dt=$ndt; [ -n "$gnow" ] && dt=$((now - gnow)); gnow=$now
+            [ "$dt" -ge 0 ] && [ "$dt" -le 600 ] || dt=$ndt
+            if out=$(gauge step "$(read1 "$bat/voltage_now")" "$(read1 "$bat/current_now")" "$st" "$dt"); then
+                echo "$out" > "$GF"
+                set -- $out
+                cap=$((($1 + 5) / 10)) voc=$6
+                dirty=1
+            fi
+        fi
+        if [ -n "$pst" ]; then
+            [ "$pst" = Discharging ] && [ "$st" != Discharging ] && hook plugged
+            [ "$pst" != Discharging ] && [ "$st" = Discharging ] && hook unplugged
+        fi
+        pst=$st
+        if [ "$st" = Discharging ] && [ -n "$cap" ]; then
             echo "$now $cap" >> "$LOG"
-            # smoothed power draw, and the energy used since the level last changed
+            tail -n 60 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
+            [ "$cap" -le "$WARN1" ] && [ -z "$w1" ] && { w1=1; say "Battery low: $cap%. Plug in the charger."; hook low; }
+            [ "$cap" -le "$WARN2" ] && [ -z "$w2" ] && { w2=1; say "Battery very low: $cap%. Plug in the charger now."; hook critical; }
+            # smoothed power draw
             mw=$(power_mw "$bat") || mw=
             if [ -n "$mw" ]; then
                 if [ -z "$pe" ]; then pe=$mw; else pe=$(((pe * 7 + mw) / 8)); fi
                 echo "$pe" > "$PW"
-                [ -n "$pnow" ] && eint=$((eint + mw * 1000 * (now - pnow) / 3600))
             fi
-            pnow=$now
             # a sudden change in load at the same level shows the resistance: volts lost per amp gained
             rv=$(read1 "$bat/voltage_now") ri=$(read1 "$bat/current_now"); ri=${ri#-}
             if [ -n "$rv" ] && [ -n "$ri" ]; then
-                if [ -n "$pv" ] && [ "$pcap" = "$cap" ] && [ $((ri - pi)) -ge 400000 -o $((pi - ri)) -ge 400000 ]; then
+                if [ -n "$pv" ] && [ "$pcap" = "$cap" ] && [ $((ri - pi)) -ge "$STEPI" -o $((pi - ri)) -ge "$STEPI" ]; then
                     rr=$(((pv - rv) * 1000 / (ri - pi)))
                     [ "$rr" -ge 5 ] && [ "$rr" -le 1000 ] && learn_res "$rr" && dirty=1
                 fi
                 pv=$rv pi=$ri pcap=$cap
             fi
-            tail -n 60 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
-            [ "$cap" -le "$WARN1" ] && [ -z "$w1" ] && { w1=1; say "Battery low: $cap%. Plug in the charger."; }
-            [ "$cap" -le "$WARN2" ] && [ -z "$w2" ] && { w2=1; say "Battery very low: $cap%. Plug in the charger now."; }
-            # a gauge that says empty while the cell is still well charged is wrong, so do not trust it
-            uv=$(read1 "$bat/voltage_now")
-            if [ "$cap" -le "$CRIT" ] && ! [ "${uv:-0}" -gt "$(volt_limit)" ]; then low=$((low + 1)); else low=0; fi
-            # time each 1% that drains, only if nothing changed during it and the gauge has settled after unplugging
+            # power off at the shutdown level, or when the corrected voltage says empty
+            if [ "$cap" -le "$CRIT" ] || { [ -n "$voc" ] && [ "$voc" -le "$EMPTY" ]; }; then low=$((low + 1)); else low=0; fi
+            # time each 1% that drains, only if nothing changed during it and the level has settled after unplugging
             k=$(key)
             if [ -z "$lcap" ]; then
-                lcap=$cap lt=$now lkey=$k ok=0 eint=0 settle=$((now + SETTLE))
+                lcap=$cap lt=$now lkey=$k ok=0 settle=$((now + SETTLE))
             else
                 [ "$k" = "$lkey" ] || { lkey=$k; ok=0; }
                 if [ "$cap" -lt "$lcap" ]; then
                     s=$((now - lt))
                     if [ "$ok" = 1 ] && [ "$lt" -ge "$settle" ] && [ $((lcap - cap)) = 1 ] && [ "$s" -ge 60 ] && [ "$s" -le 3600 ]; then
                         learn $(((lcap - 1) / 10)) "$lkey" "$s" && dirty=1
-                        # only believe an energy that is plausible for 1% of the rated pack
-                        efd=$(read1 "$bat/energy_full_design")
-                        if [ "${efd:-0}" -gt 0 ] && [ "$eint" -ge $((efd * 3 / 1000)) ] && [ "$eint" -le $((efd * 25 / 1000)) ]; then
-                            learn_health "$eint" && dirty=1
-                        fi
                     fi
-                    [ "$cap" = "$CRIT" ] && [ -n "$uv" ] && [ "$uv" -gt 3000000 ] && learn_volts "$uv" && dirty=1
-                    lcap=$cap lt=$now ok=1 eint=0
+                    lcap=$cap lt=$now ok=1
                 elif [ "$cap" -gt "$lcap" ]; then
-                    lcap=$cap lt=$now ok=0 eint=0
+                    lcap=$cap lt=$now ok=0
                 fi
             fi
-            if [ "$low" -ge 3 ]; then shutdown_soon "$bat"; low=0; fi
+            if [ "$low" -ge 3 ] && [ -z "$gone" ]; then shutdown_soon "$bat" && gone=1; low=0; fi
         else
             : > "$LOG"
-            low=0 lcap= ok=0 pe= pnow= eint=0 pv= pi=0 pcap=
+            low=0 lcap= ok=0 pe= pnow= pv= pi=0 pcap=
             : > "$PW"
         fi
+        [ -n "$cap" ] && publish "$bat" "$cap"
         # well charged again: warn afresh next time it runs down
         [ -n "$cap" ] && [ "$cap" -gt 20 ] && { w1=; w2=; }
         # to the card only now and then, it is flash
@@ -365,15 +523,17 @@ case ${1:-show} in
     show) show; exit 0 ;;
     line)
         bat=$(find_bat) || exit 1
-        echo "$(read1 "$bat/capacity")%, $(state "$bat")"
+        pm=$(gauge_field 1); c=$(read1 "$bat/capacity"); [ -n "$pm" ] && c=$(((pm + 5) / 10))
+        echo "$c%, $(state "$bat")"
         exit 0 ;;
     model)
         case $2 in
-            reset) rm -f "$MODEL" "$MW"; echo "Forgotten. It will learn again from now."; exit 0 ;;
+            reset) rm -f "$MODEL" "$MW" "$GF"; echo "Forgotten. It will learn again from now."; exit 0 ;;
             "") model_show; exit 0 ;;
             *) usage; exit 1 ;;
         esac ;;
-    learn) [ -e "$MW" ] || [ ! -s "$MODEL" ] || cp "$MODEL" "$MW"; [ -e "$MW" ] || : > "$MW"; learn "$2" "$3" "$4"; flush; exit 0 ;;
+    gauge) ensure_mw; RATED=${RATED:-$(read1 "$(find_bat)/charge_full_design")}; shift; gauge "$@"; exit $? ;;
+    learn) ensure_mw; learn "$2" "$3" "$4"; flush; exit 0 ;;
     watch) watch ;;
     help | -h | --help) usage; exit 0 ;;
     *) usage; exit 1 ;;

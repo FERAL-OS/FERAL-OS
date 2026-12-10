@@ -1,0 +1,17 @@
+Scripts in this folder run when the battery does something. Make one executable
+(chmod +x) and it is called as:
+
+    SCRIPT EVENT PERCENT
+
+EVENT is one of:
+    low         the level fell to 15%
+    critical    the level fell to 10%
+    shutdown    about to power off because the battery is empty
+    unplugged   the charger was removed
+    plugged     the charger was connected
+
+Scripts run in the background as root, so a slow one cannot hold up the battery
+watcher. They are not run at all if the folder holds only this README.
+
+The current values are always in /run/feral/battery/ (one file per value, and a
+file called status with them all as key=value lines that a shell can source).
