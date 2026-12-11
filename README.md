@@ -14,7 +14,7 @@ feral OS is not intended to be a commercial product.
 - No online accounts. Local Linux user accounts only.
 - No required cloud.
 - Your data stays on your devices unless you set it up to go somewhere else.
-- Modular. Computer Lego. Bring your own bullshit.
+- Modular. 
 
 ## Status
 
