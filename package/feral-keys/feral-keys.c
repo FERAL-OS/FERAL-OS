@@ -2,8 +2,7 @@
 // Make the brightness keys work. Watches the keyboards for brightness up and
 // down and changes the brightness. Keyboards that are plugged in later
 // are picked up within a couple of seconds.
-// It also wakes the screen: when "brightness off" has set the level to 0, any key
-// puts the saved level back.
+// It also wakes the screen after "brightness off": any key puts the level back.
 //
 // usage: feral-keys            watch /dev/input
 //        feral-keys FILE...    test: read raw input events from these files
@@ -89,28 +88,30 @@ static void step(int dir)
     put_int(save ? save : "/etc/feral-brightness", new);
 }
 
-// Any key while the screen is off ("brightness off", level 0) turns it back on at the
-// level the brightness command last saved. Returns 1 if that is what this key did.
-// The screensaver turns the light off too and puts it back itself; waiting a moment
-// first lets it, so the two never fight over the level.
+// "brightness off" leaves the level to put back in a small file. While that file exists,
+// any key turns the screen back on at that level. (When the screensaver turned the light
+// off there is no file: the screensaver wakes the screen itself.)
+// Returns 1 if that is what this key did.
 static int wake(void)
 {
     char bl[300], path[330];
-    const char *save = getenv("SAVE");
+    const char *file = getenv("OFF");
 
-    if (!find_bl(bl, sizeof bl))
+    if (!file)
+        file = "/run/feral/screen-off";
+    int v = read_int(file);
+    if (v < 0)
         return 0;
+    unlink(file);
+    if (!find_bl(bl, sizeof bl))
+        return 1;
     snprintf(path, sizeof path, "%s/brightness", bl);
     if (read_int(path) != 0)
-        return 0;
-    usleep(getenv("BL") ? 0 : 150000);
-    if (read_int(path) != 0)
-        return 1;
-    int v = read_int(save ? save : "/etc/feral-brightness");
+        return 0;	// somebody already turned it back up
     if (v < 1) {
-        snprintf(path, sizeof path, "%s/max_brightness", bl);
-        v = read_int(path);
-        snprintf(path, sizeof path, "%s/brightness", bl);
+        char m[330];
+        snprintf(m, sizeof m, "%s/max_brightness", bl);
+        v = read_int(m);
     }
     if (v >= 1)
         put_int(path, v);

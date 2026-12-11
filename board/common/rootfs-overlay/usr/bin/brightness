@@ -9,6 +9,8 @@
 # Level 1 and level 9 are the same screen, and both are fine. Pick whichever feels right today.
 BL=${BL:-$(ls -d /sys/class/backlight/* 2>/dev/null | head -n 1)}
 SAVE=${SAVE:-/etc/feral-brightness}
+# "brightness off" leaves the level to put back here. feral-keys reads it when a key is pressed.
+OFF=${OFF:-/run/feral/screen-off}
 usage() { sed -n 's/^# \(usage\|       \)/\1/p' "$0"; }
 
 [ -d "$BL" ] || { echo "No screen backlight found"; exit 1; }
@@ -17,7 +19,18 @@ now=$(cat "$BL/brightness")
 
 case ${1:-show} in
     show) if [ "$now" = 0 ]; then echo "Brightness 0 of $max (off, press a key)"; else echo "Brightness $now of $max"; fi; exit 0 ;;
-    off) echo 0 > "$BL/brightness" || exit 1; echo "Screen off. Any key turns it back on."; exit 0 ;;
+    off)
+        if [ "$now" -gt 0 ]; then
+            # put back the level you chose, not the dimmed one the screensaver may be showing
+            back=$(cat "$SAVE" 2>/dev/null)
+            case $back in ''|*[!0-9]*|0) back=$now ;; esac
+            mkdir -p "$(dirname "$OFF")" && echo "$back" > "$OFF" || exit 1
+            # no saved level yet: keep one, so a reboot while off does not lose it
+            [ -f "$SAVE" ] || echo "$back" > "$SAVE"
+            echo 0 > "$BL/brightness" || exit 1
+        fi
+        echo "Screen off. Any key turns it back on."
+        exit 0 ;;
     help|-h|--help) usage; exit 0 ;;
     up) new=$((now + 1)) ;;
     down) new=$((now - 1)) ;;
@@ -32,6 +45,7 @@ esac
 [ "$new" -ge 1 ] || new=1
 [ "$new" -le "$max" ] || new=$max
 # no write when nothing changes, it makes the screen flicker
+rm -f "$OFF"
 if [ "$new" != "$now" ]; then
     echo "$new" > "$BL/brightness" || exit 1
     echo "$new" > "$SAVE"

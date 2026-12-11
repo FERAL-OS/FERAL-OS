@@ -287,7 +287,7 @@ static void bl_put(const char *dir, int v)
 }
 
 // This writes to the backlight directly, not through the brightness command, so the
-// level kept for the next boot is not touched.
+// level kept for the next boot is not touched (blank_screen only adds one if there is none).
 static void dim_screen(void)
 {
 	const char *d = getenv("BACKLIGHT_DIR");
@@ -313,6 +313,30 @@ static void dim_screen(void)
 	}
 }
 
+// If no brightness has ever been saved, save this one before the light goes off, so a
+// reboot while the screen is off does not come back at some default. An existing saved
+// level is left alone.
+static void keep_level(int v)
+{
+	const char *path = getenv("SAVE");
+	FILE *f;
+
+	if (v < 1)
+		return;
+	if (!path || !*path)
+		path = "/etc/feral-brightness";
+	f = fopen(path, "r");
+	if (f) {
+		fclose(f);
+		return;
+	}
+	f = fopen(path, "w");
+	if (f) {
+		fprintf(f, "%d\n", v);
+		fclose(f);
+	}
+}
+
 static void rect(int x, int y, int w, int h, uint32_t rgb);
 
 // Backlight fully off. The picture is made black as well, so a screen that cannot switch
@@ -320,6 +344,7 @@ static void rect(int x, int y, int w, int h, uint32_t rgb);
 static void blank_screen(void)
 {
 	if (bl_saved >= 0) {
+		keep_level(bl_saved);
 		bl_put(bl_dir, 0);
 		bl_level = 0;
 	}
@@ -755,6 +780,9 @@ static long mono_ms(void)
 }
 
 // something else owns the screen: an update with its picture
+// TODO: apps need a way to hold the screensaver off (say a lock file in /run/feral/ that is
+// checked here, like the update is), and to say that they grab the keyboard. Do this when
+// the app installer is built, so that an idle video player is not covered by a clock.
 // Is something more important than a clock going on? (There usually is. The clock knows its place.)
 static int busy(void)
 {
