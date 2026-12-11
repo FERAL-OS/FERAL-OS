@@ -7,10 +7,15 @@
 # usage: gear        show the current gear
 #        gear 1-6    change gear (or eepy, loaf, zoomies)
 #        gear help   list the gears
+# Gear 3 is only where it starts. You can change gear whenever you like, as often as you
+# like, and nobody has to approve it. (It starts over at gear 3 on the next boot, which is
+# fine too.)
 SYS=${SYS:-/sys}
 CPU=$SYS/devices/system/cpu
 GPU=$SYS/devices/platform/ff9a0000.gpu/devfreq/ff9a0000.gpu
 
+# Six gears. Not everything is a switch between two states. (This file lives in a directory
+# called bin, which is short for binary. We are not.)
 # little cores, little kHz, big cores, big kHz, GPU Hz
 settings() {
 	case "$1" in

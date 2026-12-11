@@ -7,9 +7,11 @@ CONF=/etc/wifi.conf
 . /usr/lib/feral/log.sh
 
 start() {
+    # the radio stays off until you set it up. It comes out when you are ready, not before.
     [ -f "$CONF" ] || { note "wifi: not set up"; return 0; }
     # what the router and network scanners see, e.g. FERAL-PAW-UCONSOLE-A06
     board=$(sed -n 's/^board=//p' /etc/feral-release 2>/dev/null)
+    # the device announces its own name and the router uses it. That is how names should work.
     name=$(echo "FERAL-$(hostname)${board:+-$board}" | tr 'a-z' 'A-Z')
     paint 'Starting wifi: '
     modprobe brcmfmac

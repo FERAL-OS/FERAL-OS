@@ -7,6 +7,7 @@
 #        textsize default|medium|large|huge
 #        textsize up | down       one step
 # default is the built-in font. Going back to it from another size needs a reboot.
+# (The default size is only the default. The other sizes are not a phase.)
 SAVE=${SAVE:-/etc/feral-textsize}
 SETFONT=${SETFONT:-setfont}
 TTY=${TTY:-/dev/tty0}

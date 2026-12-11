@@ -96,6 +96,7 @@ old=$(slot_get "$RELEASE" built)
 # a file from disk: make sure the .txt belongs to this image before anything is written
 if [ -n "$local" ]; then
     # trust, but verify: the sum catches a bad download, though not a very determined cat on the keyboard
+    # (pass the check and you pass. Fail it and nothing changes, and nobody is the worse for it.)
     [ "$(sha256sum < "$local" | cut -d' ' -f1)" = "$sum" ] ||
         fail "that .txt does not match the image, or the image is damaged; nothing changed"
 fi
@@ -108,6 +109,9 @@ if [ -n "$check_only" ]; then
     exit 0
 fi
 
+# Transition done safely: the old slot stays exactly as it was until the new one proves it can
+# boot, so there is always a way back. Some people wish they had a safety net like this for
+# their own transitions. Everyone should. Take your time, nobody is making you switch tonight.
 now=$(feral_slot)
 case $now in
     a) next=b part=5 ;;

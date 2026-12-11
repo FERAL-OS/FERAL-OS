@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Keep the boot picture up while the system starts. Without this the first
 # line of console output draws over it. S99zclear gives the console back.
+# The boot picture is the face the system chooses to show first. The log behind it is real,
+# but nobody is owed a look at the messy parts before it is ready.
 # (This is the bouncer. The boot picture is the VIP, and the kernel log is not on the list.)
 case "$1" in
     start) feral-splash --lock ;;

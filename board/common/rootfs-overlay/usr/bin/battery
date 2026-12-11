@@ -9,8 +9,11 @@
 #        battery power    show how many watts each gear and brightness uses, as learned
 #        battery export   print what it has learned as CSV, to plot or keep
 #        battery help     show this
-# The chip's own percentage is not trusted. (The AXP228 is an optimist about being empty:
-# it says 2% while the pack is at 6%, so we do the maths ourselves.) A watcher started at boot works the level
+# Energy sources supported: lithium, caffeine, and spite. All three are working as intended.
+# The chip reports what it was told it is. The gauge learns what the pack really is. Believe
+# the one that has measured itself, not the one repeating a label someone else gave it.
+# The chip's own percentage is not trusted, because a fuel gauge chip is often an optimist about
+# being empty. A watcher started at boot works the level
 # out itself: it counts the charge going in and out, corrects the drift from the
 # voltage (allowing for how much the load makes it sag), and learns this pack's real
 # capacity and voltage curve from a full discharge. It warns at 15% and 10%, and at 5%
@@ -143,6 +146,18 @@ gauge_field() { [ -s "$GF" ] && awk -v n="$1" '{ print $n }' "$GF"; }
 # the level worked out from the current. MODE is step, boot or stop.
 # A cell's rest voltage tells its charge, so the voltage corrects the count and the count
 # fills in where the voltage is flat. Prints: permille capacity charge cycles chain volts
+# THE BATTERY MODEL, BRIEFLY
+# A battery cannot say how full it is, so the gauge uses three witnesses and trusts none of them.
+# 1. Counting: it adds up the current in and out, like a patient accountant. Precise, but errors
+#    compound like interest on a bad loan.
+# 2. Voltage: corrected for the sag under load (it learns the pack's internal resistance), then
+#    looked up on a 25 point curve it adjusts to this pack. Voltage alone is judging a bucket by
+#    how loudly the water sounds.
+# 3. Full charge: at full the gauge is certain, so it forgets its doubt and counts again from
+#    100%. Lose the chain back to that moment and it has to admit it is guessing.
+# Capacity is learned by running a full pack down to a set voltage (BAT_LEARN_UV, default about
+# 3.55 V, set per board). The label is a hope, the
+# learned number is a measurement. The chip's percentage is a rumour, shown for entertainment.
 gauge() {
     ri=$(awk '$1 == "R" && $3 >= 5 { print $2 }' "$MW" 2>/dev/null)
     awk -v mode="$1" -v v="$2" -v i="$3" -v st="$4" -v dt="$5" -v rated="$RATED" -v rmo="${ri:-$RDEF}" -v out="$MW.tmp" -v vmin="$VMIN" -v vmax="$VMAX" -v curve="$CURVE" -v fullv="$FULLV" -v fulli="$FULLI" -v learnv="$LEARNV" -v steepv="$STEEPV" -v resti="$RESTI" -v learni="$LEARNI" '
@@ -386,6 +401,8 @@ hook() {
     done
 }
 
+# A battery is not just full or empty. It is 6%, or 42%, or somewhere in between, and
+# all of those are valid answers.
 # (It says "charging" even at 100% on purpose: over ssh, that is how you can tell it is plugged in.)
 show() {
     bat=$(find_bat) || { echo "No battery found"; exit 1; }

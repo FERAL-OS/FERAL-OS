@@ -41,6 +41,7 @@
 #define ORANGE 0xff7a00
 #define DIM 0xa85000
 #define RED 0xff2a1a
+// (A good dim hides a lot. Ask any pub plate.)
 #define SAVER_LEVEL 2   // dim enough to be a nightlight, bright enough to still tell you it is 3am and you should sleep
 #define SAVER_DEFAULT 300
 #define MAX_DEVS 16
@@ -110,6 +111,8 @@ static int save(void)
 
 // ---- what is shown
 
+// 12h or 24h, DMY or MDY or YMD: all valid, all configurable. Nobody gets to tell the clock
+// which one it is. (If you know, you know.)
 static void fmt_date(const struct tm *t, char *out, size_t n)
 {
 	int d = t->tm_mday, m = t->tm_mon + 1, y = t->tm_year + 1900;
@@ -123,6 +126,8 @@ static void fmt_date(const struct tm *t, char *out, size_t n)
 }
 
 // the time, and for 12 hour time the A or P that follows it in suffix
+// 12h mode is here for anyone whose day runs in twelve hour halves, twice a day, on schedule.
+// Some routines are worth keeping, and it is nice when the clock agrees.
 static void fmt_time(const struct tm *t, char *out, size_t n, char *suffix)
 {
 	int h = t->tm_hour;
