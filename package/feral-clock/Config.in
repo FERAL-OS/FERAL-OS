@@ -1,0 +1,5 @@
+config BR2_PACKAGE_FERAL_CLOCK
+	bool "feral-clock"
+	help
+	  A big clock for the screen, drawn straight to the framebuffer.
+	  Run it with the clock command.

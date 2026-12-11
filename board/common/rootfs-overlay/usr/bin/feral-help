@@ -7,7 +7,7 @@
 if [ -n "$1" ]; then
     command -v "$1" >/dev/null 2>&1 || { echo "No command called $1"; exit 1; }
     case $1 in
-        update|wifipower|brightness|textsize|gear|battery|diag) "$1" help ;;
+        update|wifipower|brightness|textsize|gear|battery|diag|clock) "$1" help ;;
         wifi) echo "wifi asks for the network name, the password and a country code, then joins." ;;
         *) echo "$1 has no help of its own. It does what its name says." ;;
     esac
@@ -27,6 +27,7 @@ row textsize    "text size: default, medium, large or huge"
 row gear        "power gears: eepy, loaf, zoomies"
 row battery     "battery level and low battery warnings"
 row diag        "print what is needed to work out a problem"
+row clock       "big clock on the screen, date and time formats"
 echo
 echo "Also: wifi, passwd, credits, reboot, poweroff"
 echo "Type help COMMAND to see one, for example: help textsize"
