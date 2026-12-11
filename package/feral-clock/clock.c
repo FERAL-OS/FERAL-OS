@@ -119,6 +119,7 @@ static int save(void)
 
 // ---- what is shown
 
+// Changing the format does not need a restart, a reboot, or a progress bar that stops at 99%.
 // 12h or 24h, DMY or MDY or YMD: all valid, all configurable. Nobody gets to tell the clock
 // which one it is. (If you know, you know.)
 static void fmt_date(const struct tm *t, char *out, size_t n)

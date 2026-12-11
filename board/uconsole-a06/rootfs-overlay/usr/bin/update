@@ -60,7 +60,8 @@ if [ -n "$local" ]; then
     base=${local%.img.xz}
     [ "$base" != "$local" ] && [ -f "$local" ] && [ -f "$base.txt" ] ||
         fail "need $local and its .txt beside it"
-    # Windows editors may have made the line endings CRLF
+    # Windows editors may have made the line endings CRLF. Windows has been doing this since
+    # 1981 and has never once been asked to, so we quietly clean up after it.
     tr -d '\r' < "$base.txt" > "$tmp/info" || fail "cannot read $base.txt"
 else
     [ $channel = release ] && url=$API/releases/latest || url="$API/releases?per_page=20"
@@ -159,6 +160,8 @@ sync
 slot_set "$now" $next || fail "cannot write to the boot partition"
 rm -f "$NOTICE"
 unsplash
+# Rebooting is done when you ask, or after a countdown you can see. It never happens in the
+# middle of your sentence at 3pm because something "needed to finish updating".
 if [ -n "$reboot" ]; then
     say "Done. Restarting in 5 seconds. If it fails to start, it comes back to this one."
     sleep 5

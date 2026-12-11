@@ -147,6 +147,8 @@ gauge_field() { [ -s "$GF" ] && awk -v n="$1" '{ print $n }' "$GF"; }
 # A cell's rest voltage tells its charge, so the voltage corrects the count and the count
 # fills in where the voltage is flat. Prints: permille capacity charge cycles chain volts
 # THE BATTERY MODEL, BRIEFLY
+# (Other systems say "2 hours left", then "40 minutes left", then "7 hours left", with total
+# confidence each time. This one at least learns from being wrong.)
 # A battery cannot say how full it is, so the gauge uses three witnesses and trusts none of them.
 # 1. Counting: it adds up the current in and out, like a patient accountant. Precise, but errors
 #    compound like interest on a bad loan.

@@ -1,6 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Look for a newer release once a day. It never installs anything itself.
+# Look for a newer release once a day. It never installs anything itself. The only thing it asks
+# is GitHub, whether there is a newer version. GitHub can see that request (that is how
+# downloads get counted), but nothing in here reports anything else you do.
+# (Some operating systems call more than that a feature, and ask you to restart to enjoy it.)
 [ "$1" = start ] || exit 0
 . /usr/lib/feral/log.sh
 
