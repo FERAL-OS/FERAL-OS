@@ -898,7 +898,17 @@ static int daemon_main(void)
 		load();		// a changed setting counts at once
 		scan_inputs(fds, names, &count);
 
-		if (saving && (saver_secs == 0 || busy() || low_battery(pct, charging))) {
+		if (saving && busy()) {
+			// an update owns the screen now and has drawn its own picture.
+			// Put the light back, but leave the console in graphics mode:
+			// switching to text here would wipe the picture. The update
+			// gives the console back itself when it is done.
+			graphics = 0;
+			undim_screen();
+			saving = 0;
+			blanked = 0;
+			last = now;
+		} else if (saving && (saver_secs == 0 || low_battery(pct, charging))) {
 			stop_saver();
 			saving = 0;
 			blanked = 0;
