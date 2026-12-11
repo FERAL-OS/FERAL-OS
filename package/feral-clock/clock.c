@@ -133,7 +133,7 @@ static void fmt_date(const struct tm *t, char *out, size_t n)
 		snprintf(out, n, "%04d-%02d-%02d", y, m, d);
 }
 
-// the time, and for 12 hour time the A or P that follows it in suffix
+// the time, and for 12 hour time the A or P of AM or PM in suffix (the M is added when drawing)
 // 12h mode is here for anyone whose day runs in twelve hour halves, twice a day, on schedule.
 // Some routines are worth keeping, and it is nice when the clock agrees.
 static void fmt_time(const struct tm *t, char *out, size_t n, char *suffix)
@@ -502,6 +502,13 @@ static void draw_char(int x, int y, int h, char c, uint32_t rgb)
 		rect(x, y + (h - t) / 2, w, t, rgb);
 		return;
 	}
+	if (c == 'M') {			// seven segments cannot make an M, so it is drawn as a block
+		rect(x, y, w, t, rgb);			// the top
+		rect(x, y, t, h, rgb);			// the two sides
+		rect(x + w - t, y, t, h, rgb);
+		rect(x + (w - t) / 2, y, t, h / 2, rgb);	// the middle leg, down to halfway
+		return;
+	}
 	if (m & 1)
 		rect(x + t, y, w - 2 * t, t, rgb);
 	if (m & 2)
@@ -624,8 +631,8 @@ static void draw_all(const struct tm *t, int pct, int charging)
 	for (;; th -= 4) {
 		sufh = th / 3;
 		total = text_width(tstr, th);
-		if (suffix)
-			total += thick(th) * 2 + cell(sufh, suffix);
+		if (suffix)	// the A or P, then the M
+			total += thick(th) * 2 + cell(sufh, suffix) + thick(sufh) + cell(sufh, 'M');
 		if (th <= 8 || total <= sw * 9 / 10)
 			break;
 	}
@@ -639,9 +646,12 @@ static void draw_all(const struct tm *t, int pct, int charging)
 
 	rect(0, 0, sw, sh, 0);
 	draw_text(x, y, th, tstr, ORANGE);
-	if (suffix)
-		draw_char(x + text_width(tstr, th) + thick(th) * 2, y + th - sufh,
-			  sufh, suffix, ORANGE);
+	if (suffix) {
+		int sx = x + text_width(tstr, th) + thick(th) * 2;
+
+		draw_char(sx, y + th - sufh, sufh, suffix, ORANGE);
+		draw_char(sx + cell(sufh, suffix) + thick(sufh), y + th - sufh, sufh, 'M', ORANGE);
+	}
 	narrow1 = 1;
 	draw_text((sw - text_width(date, dh)) / 2 + shift_x, y + th + gap, dh, date, DIM);
 	if (pct >= 0)
