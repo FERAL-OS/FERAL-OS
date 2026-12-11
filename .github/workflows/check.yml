@@ -15,5 +15,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install tools
-        run: sudo apt-get update -q && sudo apt-get install -y -q shellcheck imagemagick
+        # The runner also lists Microsoft's package server, which sometimes answers 403. We do not
+        # use it, so a failed refresh is allowed. If the tools cannot be installed, the next line fails.
+        run: |
+          sudo apt-get update -q || echo "some package lists could not be refreshed, carrying on"
+          sudo apt-get install -y -q shellcheck imagemagick
       - run: .github/check.sh
