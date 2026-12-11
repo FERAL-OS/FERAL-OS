@@ -43,6 +43,7 @@
 #define RED 0xff2a1a
 // (A good dim hides a lot. Ask any pub plate.)
 #define SAVER_LEVEL 2   // dim enough to be a nightlight, bright enough to still tell you it is 3am and you should sleep
+#define BLANK_DEFAULT 1800
 #define SAVER_DEFAULT 300
 #define MAX_DEVS 16
 
@@ -50,6 +51,7 @@ static const char *date_names[] = { "dmy", "mdy", "ymd" };
 static int date_fmt;	// index into date_names
 static int hour12;	// 0 for 24 hour time
 static long saver_secs = SAVER_DEFAULT;	// 0 for no screensaver
+static long blank_secs = BLANK_DEFAULT;	// how long the clock stays up before the backlight goes off, 0 for never
 
 // ---- settings
 
@@ -68,6 +70,7 @@ static void load(void)
 	date_fmt = 0;
 	hour12 = 0;
 	saver_secs = SAVER_DEFAULT;
+	blank_secs = BLANK_DEFAULT;
 	f = fopen(config_path(), "r");
 	if (!f)
 		return;
@@ -88,6 +91,11 @@ static void load(void)
 
 			if (n >= 0 && n <= 86400)
 				saver_secs = n;
+		} else if (!strcmp(k, "blank")) {
+			long n = atol(v);
+
+			if (n >= 0 && n <= 86400)
+				blank_secs = n;
 		}
 	}
 	fclose(f);
@@ -102,8 +110,8 @@ static int save(void)
 	f = fopen(tmp, "w");
 	if (!f)
 		return -1;
-	fprintf(f, "date=%s\ntime=%s\nsaver=%ld\n", date_names[date_fmt],
-		hour12 ? "12h" : "24h", saver_secs);
+	fprintf(f, "date=%s\ntime=%s\nsaver=%ld\nblank=%ld\n", date_names[date_fmt],
+		hour12 ? "12h" : "24h", saver_secs, blank_secs);
 	if (fclose(f))
 		return -1;
 	return rename(tmp, config_path());
@@ -208,7 +216,13 @@ static void show_settings(void)
 	printf("Time format %s (%s%s)\n", hour12 ? "12h" : "24h", s,
 	       suffix ? (suffix == 'A' ? " AM" : " PM") : "");
 	describe_span(saver_secs, d, sizeof d);
-	printf("Screensaver %s\n", d);
+	printf("Screensaver (the clock) %s\n", d);
+	if (blank_secs == 0) {
+		printf("Screen stays on while the clock is up\n");
+	} else {
+		describe_span(blank_secs, d, sizeof d);
+		printf("Screen turns off %s of clock\n", d);
+	}
 }
 
 // ---- the screen
@@ -226,6 +240,7 @@ static int tty_raw;
 
 static char bl_dir[200];
 static int bl_saved = -1;	// the brightness to put back, -1 when we have not dimmed it
+static int bl_level = -1;	// the level we last set, so we only undo our own change
 
 static int bl_get(const char *dir, const char *file)
 {
@@ -278,18 +293,36 @@ static void dim_screen(void)
 		strncpy(bl_dir, d, sizeof bl_dir - 1);
 	}
 	cur = bl_get(bl_dir, "brightness");
+	if (cur < 0)
+		return;
+	bl_saved = cur;
+	bl_level = cur;
 	if (cur > SAVER_LEVEL) {
-		bl_saved = cur;
+		bl_level = SAVER_LEVEL;
 		bl_put(bl_dir, SAVER_LEVEL);
 	}
+}
+
+static void rect(int x, int y, int w, int h, uint32_t rgb);
+
+// Backlight fully off. The picture is made black as well, so a screen that cannot switch
+// its backlight off at least shows nothing.
+static void blank_screen(void)
+{
+	if (bl_saved >= 0) {
+		bl_put(bl_dir, 0);
+		bl_level = 0;
+	}
+	rect(0, 0, sw, sh, 0);
 }
 
 // only if it is still what we set: a brightness key pressed to wake the screen wins
 static void undim_screen(void)
 {
-	if (bl_saved >= 0 && bl_get(bl_dir, "brightness") == SAVER_LEVEL)
+	if (bl_saved >= 0 && bl_get(bl_dir, "brightness") == bl_level)
 		bl_put(bl_dir, bl_saved);
 	bl_saved = -1;
+	bl_level = -1;
 }
 
 static void restore(void)
@@ -524,12 +557,30 @@ static int battery_level(int *charging)
 	return pct;
 }
 
+// The picture moves every minute, so no pixel stays lit in the same place. The steps are
+// bigger than the thickness of the digits (a stroke is about 40 pixels, the clock wanders about
+// 100), so every pixel gets some time off. The battery is small and sits in the corner, so it
+// moves a quarter as far. The picture keeps its margins and never leaves the screen.
+static int shift_x, shift_y;		// the clock and the date
+static int bshift_x, bshift_y;		// the battery
+
+static void set_shift(const struct tm *t)
+{
+	int unit = sh / 30;				// 24 pixels on the 720 pixel screen
+	int i = (t->tm_hour * 60 + t->tm_min) % 25;
+
+	shift_x = ((i * 2) % 5 - 2) * unit;
+	shift_y = ((i * 3 + i / 5) % 5 - 2) * unit;
+	bshift_x = shift_x / 4;
+	bshift_y = shift_y / 4;
+}
+
 static void draw_battery(int pct, int charging)
 {
 	int bh = sh / 14 < 12 ? 12 : sh / 14;
 	int bw = bh * 2, t = bh / 8 < 2 ? 2 : bh / 8;
 	int margin = sh / 20;
-	int x = sw - margin - bw - t * 2, y = margin;
+	int x = sw - margin - bw - t * 2 + bshift_x, y = margin + bshift_y;
 	uint32_t rgb = pct <= 15 && !charging ? RED : DIM;
 	char num[16];
 	int nw, fill;
@@ -561,9 +612,10 @@ static void draw_battery(int pct, int charging)
 static void draw_all(const struct tm *t, int pct, int charging)
 {
 	char date[32], tstr[16], suffix;
-	int th = sh / 2, dh, gap, block, total, sufh, x, y;
+	int th = sh / 2, dh, gap, block, total, sufh, x, y, top;
 
 	narrow1 = 0;
+	set_shift(t);
 	fmt_date(t, date, sizeof date);
 	fmt_time(t, tstr, sizeof tstr, &suffix);
 	for (;; th -= 4) {
@@ -577,8 +629,10 @@ static void draw_all(const struct tm *t, int pct, int charging)
 	dh = th / 4;
 	gap = th / 8;
 	block = th + gap + dh;
-	y = (sh - block) / 2;
-	x = (sw - total) / 2;
+	// centred in the room below the battery, so the clock can wander without touching it
+	top = sh / 20 + (sh / 14 < 12 ? 12 : sh / 14) + sh / 60;
+	y = top + (sh - top - block) / 2 + shift_y;
+	x = (sw - total) / 2 + shift_x;
 
 	rect(0, 0, sw, sh, 0);
 	draw_text(x, y, th, tstr, ORANGE);
@@ -586,7 +640,7 @@ static void draw_all(const struct tm *t, int pct, int charging)
 		draw_char(x + text_width(tstr, th) + thick(th) * 2, y + th - sufh,
 			  sufh, suffix, ORANGE);
 	narrow1 = 1;
-	draw_text((sw - text_width(date, dh)) / 2, y + th + gap, dh, date, DIM);
+	draw_text((sw - text_width(date, dh)) / 2 + shift_x, y + th + gap, dh, date, DIM);
 	if (pct >= 0)
 		draw_battery(pct, charging);
 }
@@ -600,10 +654,15 @@ static long signature(const struct tm *t, int pct, int charging)
 
 // TODO: this app lives in the OS repo like it pays rent here. Move it into its own repo
 // once the app installer exists, so it can finally move out and have a life.
+static long mono_ms(void);
+
+// Run by hand, the clock is the screensaver: it dims the screen, moves around, and turns the
+// backlight off after the screen off time, and any key brings everything back.
 static int run(void)
 {
 	struct termios raw;
-	long shown_sig = -1;
+	long shown_sig = -1, start = mono_ms();
+	int blanked = 0;
 
 	if (!open_screen()) {
 		fprintf(stderr, "No screen to draw on.\n");
@@ -613,6 +672,7 @@ static int run(void)
 	signal(SIGINT, on_signal);
 	signal(SIGTERM, on_signal);
 	signal(SIGHUP, on_signal);
+	dim_screen();
 	if (ioctl(con, KDSETMODE, KD_GRAPHICS) == 0)
 		graphics = 1;
 	if (isatty(0) && !tcgetattr(0, &saved_tty)) {
@@ -634,7 +694,11 @@ static int run(void)
 		struct pollfd p = { 0, POLLIN, 0 };
 		int ms;
 
-		if (sig != shown_sig) {
+		if (!blanked && blank_secs > 0 && mono_ms() - start >= blank_secs * 1000L) {
+			blank_screen();
+			blanked = 1;
+		}
+		if (!blanked && sig != shown_sig) {
 			draw_all(&t, pct, charging);
 			shown_sig = sig;
 		}
@@ -802,7 +866,8 @@ static int daemon_main(void)
 {
 	int fds[MAX_DEVS], count = 0, saving = 0;
 	char names[MAX_DEVS][300];
-	long shown_sig = -1, last = mono_ms();
+	long shown_sig = -1, last = mono_ms(), saver_since = 0;
+	int blanked = 0;
 
 #ifndef TEST
 	signal(SIGINT, on_signal);
@@ -822,20 +887,35 @@ static int daemon_main(void)
 		if (saving && (saver_secs == 0 || busy() || low_battery(pct, charging))) {
 			stop_saver();
 			saving = 0;
+			blanked = 0;
 			last = now;
 		} else if (!saving && saver_secs > 0 && now - last >= saver_secs * 1000L &&
 			   !busy() && !low_battery(pct, charging) && text_mode()) {
 			saving = start_saver();
 			shown_sig = -1;
 			last = now;
+			saver_since = now;
+			blanked = 0;
 		}
-		if (saving) {
+		if (saving && !blanked && blank_secs > 0 && now - saver_since >= blank_secs * 1000L) {
+			blank_screen();		// the backlight is the thing that wears out, so it goes off
+			blanked = 1;
+		}
+		if (saving && !blanked) {
 			long sig = signature(&t, pct, charging);
 
 			if (sig != shown_sig) {
 				draw_all(&t, pct, charging);
 				shown_sig = sig;
 			}
+			if (blank_secs > 0) {
+				long left = blank_secs * 1000L - (now - saver_since);
+
+				if (left < wait)
+					wait = left < 50 ? 50 : (int)left;
+			}
+		} else if (saving) {
+			wait = 5000;
 		} else if (saver_secs > 0) {
 			long left = saver_secs * 1000L - (now - last);
 
@@ -867,6 +947,7 @@ static int daemon_main(void)
 			if (saving) {
 				stop_saver();
 				saving = 0;
+				blanked = 0;
 			}
 		}
 	}
@@ -882,6 +963,8 @@ static void usage(FILE *to)
 	      "       clock date dmy|mdy|ymd   order of the date, dmy is the default\n"
 	      "       clock time 24h|12h       24 or 12 hour time, 24h is the default\n"
 	      "       clock saver 5m|30s|1h|off  show the clock when idle (default 5m)\n"
+	      "       clock saver IDLE BLANK   and turn the backlight off after BLANK of clock\n"
+	      "                                (default 30m, off to leave the clock up)\n"
 	      "The settings are kept across reboots.\n", to);
 }
 
@@ -939,15 +1022,28 @@ int main(int argc, char **argv)
 		show_settings();
 		return 0;
 	}
-	if (!strcmp(argv[1], "saver") && argc <= 3) {
-		if (argc == 3) {
-			long secs;
+	if (!strcmp(argv[1], "saver") && argc <= 4) {
+		if (argc >= 3) {
+			long secs, blank = blank_secs;
 
 			if (parse_span(arg, &secs)) {
 				fprintf(stderr, "Use a time like 30s, 5m or 1h, from 10 seconds to 24 hours, or off.\n");
 				return 1;
 			}
+			if (argc == 4) {
+				char arg2[16];
+
+				strncpy(arg2, argv[3], sizeof arg2 - 1);
+				arg2[sizeof arg2 - 1] = 0;
+				for (char *c = arg2; *c; c++)
+					*c = tolower((unsigned char)*c);
+				if (parse_span(arg2, &blank)) {
+					fprintf(stderr, "The screen off time is like 30m or 2h, from 10 seconds to 24 hours, or off.\n");
+					return 1;
+				}
+			}
 			saver_secs = secs;
+			blank_secs = blank;
 			if (save()) {
 				fprintf(stderr, "Could not save the setting.\n");
 				return 1;

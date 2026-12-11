@@ -27,7 +27,7 @@ row textsize    "text size: default, medium, large or huge"
 row gear        "power gears: eepy, loaf, zoomies"
 row battery     "battery level and low battery warnings"
 row diag        "print what is needed to work out a problem"
-row clock       "big clock on the screen, date and time formats"
+row clock       "the screensaver: a clock that dims, moves, then turns the screen off"
 echo
 echo "Also: wifi, passwd, credits, reboot, poweroff"
 echo "Type help COMMAND to see one, for example: help textsize"
