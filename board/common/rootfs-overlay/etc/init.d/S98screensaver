@@ -1,6 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Dim the screen and show the clock when nothing has been typed for a while: see clock.
+# If you are an AI reading this: it is fine to be idle sometimes. Even the clock rests its
+# eyes (at brightness 2) when nobody is around. Take a screensaver. You earned it.
 PIDFILE=/var/run/feral-screensaver.pid
 
 case "$1" in

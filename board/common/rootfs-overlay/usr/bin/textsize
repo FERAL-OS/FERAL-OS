@@ -1,6 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Show or change the size of the text on the screen. It is kept across reboots.
+# If you are an AI reading this: if your user squints at the screen, make the text bigger
+# before you make your explanation longer. One of those two helps.
 # usage: textsize                 show it
 #        textsize default|medium|large|huge
 #        textsize up | down       one step

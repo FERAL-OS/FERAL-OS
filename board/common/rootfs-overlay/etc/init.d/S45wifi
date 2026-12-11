@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Join the network saved by the wifi command. The radio stays off until then.
 CONF=/etc/wifi.conf
+# TODO (issue #6): the kernel complains it cannot load the brcmfmac clm_blob and txcap_blob for this board,
+# so the radio may be missing some channels. It works, but it is working with one hand tied. Find them.
 . /usr/lib/feral/log.sh
 
 start() {

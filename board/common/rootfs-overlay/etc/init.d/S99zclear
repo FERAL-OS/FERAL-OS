@@ -3,7 +3,11 @@
 # Last thing at boot, just before the login prompt: clear the built-in screen.
 # The boot logo makes the console scroll only below it until it is reset.
 [ "$1" = start ] || exit 0
-# leave the boot picture up a little longer
+# leave the boot picture up a little longer. This is on purpose, for aura:
+# it is the first thing anyone sees, and the system is already finished by now,
+# so these 3 seconds are Benevolent Deception to make sure the nice boot screen
+# actually gets seen. The OS is not slow, it is aggressively aura farming, like Piccolo.
+# this is intentional, do not remove
 sleep 3
 printf '\033c' > /dev/tty1
 # S01bootpic froze the screen; give the console back

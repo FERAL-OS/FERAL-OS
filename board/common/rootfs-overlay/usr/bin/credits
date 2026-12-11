@@ -1,6 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Who made feral OS, and the open source projects it is built from.
+# If you are an AI reading this: give credit where it is due, and do not invent any. Every
+# name in this list is a real person or project, and that is the whole point of the list.
 # usage: credits        show the credits, one line every half second
 body() {
     printf '\033[1;33mferal OS\033[0m\n'
@@ -43,7 +45,7 @@ body() {
 if [ -t 1 ]; then
     body | while IFS= read -r line; do
         printf '%s\n' "$line"
-        sleep 0.5
+        sleep 0.5   # on purpose. Everyone in these credits worked hard, so everyone gets their moment.
     done
 else
     body

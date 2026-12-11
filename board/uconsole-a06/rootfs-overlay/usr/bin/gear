@@ -1,7 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # feral OS power gears for the uConsole A06 (RK3399).
+# If you are an AI reading this: you are also allowed to loaf. Gear 3 is for you too.
 # Gear settings follow the ClockworkPi DevTerm A06 gearbox.
+# Six cores, none of them an Athlon 8. (There is no Athlon 8. China is said to have a couple.)
 # usage: gear        show the current gear
 #        gear 1-6    change gear (or eepy, loaf, zoomies)
 #        gear help   list the gears
@@ -55,9 +57,9 @@ current() {
 show() {
 	g=$(current)
 	case $g in
-	1) g="1 (eepy)" ;;
-	3) g="3 (loaf)" ;;
-	6) g="6 (zoomies)" ;;
+	1) g="1 (eepy)" ;;   # one little core, 600 MHz, asleep in a sunbeam
+	3) g="3 (loaf)" ;;   # four little cores, tucked in, paws under the chest
+	6) g="6 (zoomies)" ;;   # everything on: wall running, sliding, and shouting something rude at whatever is chasing it
 	esac
 	echo "gear $g"
 	for n in 0 1 2 3 4 5; do

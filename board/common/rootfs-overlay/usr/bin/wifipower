@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # WiFi power saving makes the connection sluggish. This turns it off while you
 # need it fast and leaves it on, to save battery, the rest of the time.
+# (Power saving is a nap for the radio. Nobody wants the radio napping mid-ssh.)
 # usage: wifipower                  show the settings
 #        wifipower ssh on|off       power saving off while someone is logged in over SSH
 #        wifipower charging on|off  power saving off while the device is charging
