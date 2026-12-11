@@ -34,6 +34,7 @@ CI=${CI:-$WORK/charge_current}
 MODEL=${MODEL:-/etc/feral-battery-model}
 BL=${BL:-$(ls -d /sys/class/backlight/* 2>/dev/null | head -n 1)}
 NAP=${NAP:-30}
+FLUSHN=${FLUSHN:-10}               # polls between saves of what it has learned, so 5 minutes
 SETTLE=${SETTLE:-180}
 SHORT=${SHORT:-5}
 POWEROFF=${POWEROFF:-poweroff}
@@ -173,7 +174,10 @@ gauge() {
         else if (mode == "boot") {
             if (hs && st != "Charging") {
                 if (clean == 1) qrem += 0.3 * (interp(voc) * q - qrem)
-                else { qrem = interp(voc) * q; chain = 0 }
+                # no clean stop: the level is worked out again from the voltage, but the
+                # link to the last full charge and the charge counted out since are kept
+                # (at worst the last few minutes are missing), or one reboot would cost a whole run-down
+                else qrem = interp(voc) * q
             }
             clean = 0; restc = 0
         } else {
@@ -670,7 +674,7 @@ watch() {
         [ -n "$cap" ] && [ "$cap" -gt 20 ] && { w1=; w2=; }
         # to the card only now and then, it is flash
         polls=$((polls + 1))
-        if [ "$polls" -ge 30 ]; then
+        if [ "$polls" -ge "$FLUSHN" ]; then
             polls=0
             [ -n "$dirty" ] && { flush; dirty=; }
         fi

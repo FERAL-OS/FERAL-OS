@@ -10,7 +10,13 @@ case "$1" in
         echo $! > "$PIDFILE"
         ;;
     stop)
-        [ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2>/dev/null
+        if [ -f "$PIDFILE" ]; then
+            pid=$(cat "$PIDFILE")
+            kill "$pid" 2>/dev/null
+            # it saves what it has learned as it stops: wait for that before the disk goes away
+            n=0
+            while kill -0 "$pid" 2>/dev/null && [ "$n" -lt 5 ]; do sleep 1; n=$((n + 1)); done
+        fi
         rm -f "$PIDFILE"
         ;;
     restart) "$0" stop; "$0" start ;;
