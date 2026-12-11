@@ -2,6 +2,8 @@
 // Make the brightness keys work. Watches the keyboards for brightness up and
 // down and changes the brightness. Keyboards that are plugged in later
 // are picked up within a couple of seconds.
+// It also wakes the screen: when "brightness off" has set the level to 0, any key
+// puts the saved level back.
 //
 // usage: feral-keys            watch /dev/input
 //        feral-keys FILE...    test: read raw input events from these files
@@ -30,28 +32,45 @@ static int read_int(const char *path)
     return v;
 }
 
+// the backlight directory, 0 if there is none
+static int find_bl(char *bl, size_t n)
+{
+    const char *env = getenv("BL");
+
+    if (env) {
+        snprintf(bl, n, "%s", env);
+        return bl[0] != 0;
+    }
+    DIR *d = opendir("/sys/class/backlight");
+    struct dirent *e;
+    bl[0] = 0;
+    while (d && (e = readdir(d)))
+        if (e->d_name[0] != '.') {
+            snprintf(bl, n, "/sys/class/backlight/%s", e->d_name);
+            break;
+        }
+    if (d)
+        closedir(d);
+    return bl[0] != 0;
+}
+
+static void put_int(const char *path, int v)
+{
+    FILE *f = fopen(path, "w");
+    if (f) {
+        fprintf(f, "%d\n", v);
+        fclose(f);
+    }
+}
+
 // one step up or down, done here so a key press is instant. Same rules as
 // the brightness command: never 0, and nothing is written when nothing changes
 static void step(int dir)
 {
     char bl[300], path[330];
-    const char *env = getenv("BL"), *save = getenv("SAVE");
+    const char *save = getenv("SAVE");
 
-    if (env) {
-        snprintf(bl, sizeof bl, "%s", env);
-    } else {
-        DIR *d = opendir("/sys/class/backlight");
-        struct dirent *e;
-        bl[0] = 0;
-        while (d && (e = readdir(d)))
-            if (e->d_name[0] != '.') {
-                snprintf(bl, sizeof bl, "/sys/class/backlight/%s", e->d_name);
-                break;
-            }
-        if (d)
-            closedir(d);
-    }
-    if (!bl[0])
+    if (!find_bl(bl, sizeof bl))
         return;
     snprintf(path, sizeof path, "%s/max_brightness", bl);
     int max = read_int(path);
@@ -66,16 +85,36 @@ static void step(int dir)
         new = max;
     if (new == now)
         return;
-    FILE *f = fopen(path, "w");
-    if (!f)
-        return;
-    fprintf(f, "%d\n", new);
-    fclose(f);
-    f = fopen(save ? save : "/etc/feral-brightness", "w");
-    if (f) {
-        fprintf(f, "%d\n", new);
-        fclose(f);
+    put_int(path, new);
+    put_int(save ? save : "/etc/feral-brightness", new);
+}
+
+// Any key while the screen is off ("brightness off", level 0) turns it back on at the
+// level the brightness command last saved. Returns 1 if that is what this key did.
+// The screensaver turns the light off too and puts it back itself; waiting a moment
+// first lets it, so the two never fight over the level.
+static int wake(void)
+{
+    char bl[300], path[330];
+    const char *save = getenv("SAVE");
+
+    if (!find_bl(bl, sizeof bl))
+        return 0;
+    snprintf(path, sizeof path, "%s/brightness", bl);
+    if (read_int(path) != 0)
+        return 0;
+    usleep(getenv("BL") ? 0 : 150000);
+    if (read_int(path) != 0)
+        return 1;
+    int v = read_int(save ? save : "/etc/feral-brightness");
+    if (v < 1) {
+        snprintf(path, sizeof path, "%s/max_brightness", bl);
+        v = read_int(path);
+        snprintf(path, sizeof path, "%s/brightness", bl);
     }
+    if (v >= 1)
+        put_int(path, v);
+    return 1;
 }
 
 static int has_key(int fd, int code)
@@ -101,7 +140,9 @@ static int handle(int fd)
         return 0;
     // 1 is a press, 2 is the key repeating while held
     if (ev.type == EV_KEY && ev.value >= 1) {
-        if (ev.code == KEY_BRIGHTNESSUP)
+        if (wake())
+            ;
+        else if (ev.code == KEY_BRIGHTNESSUP)
             step(1);
         else if (ev.code == KEY_BRIGHTNESSDOWN)
             step(-1);

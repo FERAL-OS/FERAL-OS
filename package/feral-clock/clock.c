@@ -5,7 +5,7 @@
 // user at all times. Also the clock is right. (Probably. Check the timezone.)
 //
 // usage: clock                       show the clock, any key quits
-//        clock show                  show the settings
+//        clock settings              show the settings
 //        clock date dmy|mdy|ymd      order of the date (the default is dmy)
 //        clock time 24h|12h          24 or 12 hour time (the default is 24h)
 //        clock saver [TIME|off]      screensaver delay, like 30s, 5m or 1h
@@ -52,6 +52,7 @@ static int date_fmt;	// index into date_names
 static int hour12;	// 0 for 24 hour time
 static long saver_secs = SAVER_DEFAULT;	// 0 for no screensaver
 static long blank_secs = BLANK_DEFAULT;	// how long the clock stays up before the backlight goes off, 0 for never
+static int mouse_ignored = 1;	// 1: a mouse or trackball does not count as someone being there
 
 // ---- settings
 
@@ -71,6 +72,7 @@ static void load(void)
 	hour12 = 0;
 	saver_secs = SAVER_DEFAULT;
 	blank_secs = BLANK_DEFAULT;
+	mouse_ignored = 1;
 	f = fopen(config_path(), "r");
 	if (!f)
 		return;
@@ -96,6 +98,11 @@ static void load(void)
 
 			if (n >= 0 && n <= 86400)
 				blank_secs = n;
+		} else if (!strcmp(k, "mouse")) {
+			if (!strcmp(v, "wake"))
+				mouse_ignored = 0;
+			else if (!strcmp(v, "ignore"))
+				mouse_ignored = 1;
 		}
 	}
 	fclose(f);
@@ -110,8 +117,8 @@ static int save(void)
 	f = fopen(tmp, "w");
 	if (!f)
 		return -1;
-	fprintf(f, "date=%s\ntime=%s\nsaver=%ld\nblank=%ld\n", date_names[date_fmt],
-		hour12 ? "12h" : "24h", saver_secs, blank_secs);
+	fprintf(f, "date=%s\ntime=%s\nsaver=%ld\nblank=%ld\nmouse=%s\n", date_names[date_fmt],
+		hour12 ? "12h" : "24h", saver_secs, blank_secs, mouse_ignored ? "ignore" : "wake");
 	if (fclose(f))
 		return -1;
 	return rename(tmp, config_path());
@@ -224,6 +231,8 @@ static void show_settings(void)
 		describe_span(blank_secs, d, sizeof d);
 		printf("Screen turns off %s of clock\n", d);
 	}
+	printf(mouse_ignored ? "Mouse input is ignored by the screensaver\n"
+			     : "Mouse input wakes the screensaver\n");
 }
 
 // ---- the screen
@@ -840,9 +849,15 @@ static int touched(int fd, int *gone)
 		*gone = 1;
 		return 0;
 	}
-	for (int i = 0; i < n / (ssize_t)sizeof ev[0]; i++)
+	for (int i = 0; i < n / (ssize_t)sizeof ev[0]; i++) {
+		int mouse = ev[i].type == EV_REL ||
+			    (ev[i].type == EV_KEY && ev[i].code >= BTN_MOUSE && ev[i].code <= BTN_TASK);
+
+		if (mouse && mouse_ignored)
+			continue;
 		if (ev[i].type == EV_KEY || ev[i].type == EV_REL)
 			hit = 1;
+	}
 	return hit;
 }
 
@@ -983,12 +998,14 @@ static int daemon_main(void)
 static void usage(FILE *to)
 {
 	fputs("usage: clock                    show the clock, any key quits\n"
-	      "       clock show               show the settings\n"
+	      "       clock settings           show the settings (it does not start the clock)\n"
 	      "       clock date dmy|mdy|ymd   order of the date, dmy is the default\n"
 	      "       clock time 24h|12h       24 or 12 hour time, 24h is the default\n"
 	      "       clock saver 5m|30s|1h|off  show the clock when idle (default 5m)\n"
 	      "       clock saver IDLE BLANK   and turn the backlight off after BLANK of clock\n"
 	      "                                (default 30m, off to leave the clock up)\n"
+	      "       clock mouse ignore|wake  should a mouse or trackball wake the screensaver\n"
+	      "                                (default ignore)\n"
 	      "The settings are kept across reboots.\n", to);
 }
 
@@ -1008,7 +1025,7 @@ int main(int argc, char **argv)
 		usage(stdout);
 		return 0;
 	}
-	if (!strcmp(argv[1], "show") && argc == 2) {
+	if (!strcmp(argv[1], "settings") && argc == 2) {
 		show_settings();
 		return 0;
 	}
@@ -1068,6 +1085,21 @@ int main(int argc, char **argv)
 			}
 			saver_secs = secs;
 			blank_secs = blank;
+			if (save()) {
+				fprintf(stderr, "Could not save the setting.\n");
+				return 1;
+			}
+		}
+		show_settings();
+		return 0;
+	}
+	if (!strcmp(argv[1], "mouse") && argc <= 3) {
+		if (argc == 3) {
+			if (strcmp(arg, "ignore") && strcmp(arg, "wake")) {
+				fprintf(stderr, "Mouse input is ignore (default) or wake.\n");
+				return 1;
+			}
+			mouse_ignored = !strcmp(arg, "ignore");
 			if (save()) {
 				fprintf(stderr, "Could not save the setting.\n");
 				return 1;

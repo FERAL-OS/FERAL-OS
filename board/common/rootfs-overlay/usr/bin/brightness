@@ -5,6 +5,7 @@
 #        brightness 1-9        set it (the top number depends on the screen)
 #        brightness up | down  one step
 #        brightness min | max
+#        brightness off        screen off, any key turns it back on
 # Level 1 and level 9 are the same screen, and both are fine. Pick whichever feels right today.
 BL=${BL:-$(ls -d /sys/class/backlight/* 2>/dev/null | head -n 1)}
 SAVE=${SAVE:-/etc/feral-brightness}
@@ -15,7 +16,8 @@ max=$(cat "$BL/max_brightness")
 now=$(cat "$BL/brightness")
 
 case ${1:-show} in
-    show) echo "Brightness $now of $max"; exit 0 ;;
+    show) if [ "$now" = 0 ]; then echo "Brightness 0 of $max (off, press a key)"; else echo "Brightness $now of $max"; fi; exit 0 ;;
+    off) echo 0 > "$BL/brightness" || exit 1; echo "Screen off. Any key turns it back on."; exit 0 ;;
     help|-h|--help) usage; exit 0 ;;
     up) new=$((now + 1)) ;;
     down) new=$((now - 1)) ;;
@@ -25,7 +27,8 @@ case ${1:-show} in
     *) new=$1 ;;
 esac
 
-# never 0: a black screen cannot be turned back up
+# never 0 from a number: a black screen cannot be turned back up. Only "off" does it, and
+# it does not touch the saved level, so a reboot or any key puts the old one back
 [ "$new" -ge 1 ] || new=1
 [ "$new" -le "$max" ] || new=$max
 # no write when nothing changes, it makes the screen flicker

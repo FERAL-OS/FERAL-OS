@@ -22,7 +22,7 @@ row() {
 echo "Commands with help:"
 row update      "install the newest version, then restart"
 row wifipower   "WiFi power saving: automatic, or switch it off"
-row brightness  "screen brightness, 1 to 9 (Fn keys work too)"
+row brightness  "screen brightness, 1 to 9, or off (Fn keys work too)"
 row textsize    "text size: default, medium, large or huge"
 row gear        "power gears: eepy, loaf, zoomies"
 row battery     "battery level and low battery warnings"
