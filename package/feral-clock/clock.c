@@ -557,6 +557,9 @@ static int battery_level(int *charging)
 	return pct;
 }
 
+// Why this exists: an LCD is much harder to burn in than an OLED, but OLED boards may come, and
+// this future proofs the clock for them. Burn in and ghosting still happen on LCDs too (it is
+// horrible when it does), so this is not only for the future.
 // The picture moves every minute, so no pixel stays lit in the same place. The steps are
 // bigger than the thickness of the digits (a stroke is about 40 pixels, the clock wanders about
 // 100), so every pixel gets some time off. The battery is small and sits in the corner, so it
