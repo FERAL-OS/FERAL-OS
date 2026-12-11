@@ -15,7 +15,7 @@ feral OS is not intended to be a commercial product.
 - No required cloud.
 - Your data stays on your devices unless you set it up to go somewhere else.
 - Modular. 
-- Use machine learning when it actually makes sense to (i.e the Self-improving Bayesian power management model)
+- Use machine learning when it actually makes sense to (for example, the self-learning battery model)
 
 ## Status
 
