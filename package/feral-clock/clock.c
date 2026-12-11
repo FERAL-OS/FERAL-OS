@@ -39,7 +39,7 @@
 #define ORANGE 0xff7a00
 #define DIM 0xa85000
 #define RED 0xff2a1a
-#define SAVER_LEVEL 2
+#define SAVER_LEVEL 2   // dim enough to be a nightlight, bright enough to still tell you it is 3am and you should sleep
 #define SAVER_DEFAULT 300
 #define MAX_DEVS 16
 
@@ -650,6 +650,7 @@ static long mono_ms(void)
 }
 
 // something else owns the screen: an update with its picture
+// Is something more important than a clock going on? (There usually is. The clock knows its place.)
 static int busy(void)
 {
 	DIR *d = opendir("/proc");
@@ -721,7 +722,7 @@ static void stop_saver(void)
 	// the key that woke the screen must not end up on the command line
 	int fd;
 
-	usleep(40000);
+	usleep(40000);   // 40 ms: long enough for the key to arrive, short enough that nobody notices. Magic number, very small magic.
 	fd = open("/dev/tty1", O_RDONLY | O_NOCTTY | O_NONBLOCK);
 	if (fd >= 0) {
 		tcflush(fd, TCIFLUSH);

@@ -41,7 +41,7 @@ POWEROFF=${POWEROFF:-poweroff}
 TTYS=${TTYS:-"/dev/tty1 /dev/pts/*"}
 # What a board can set in board.conf. The defaults suit one lithium-ion cell, or several in parallel.
 WARN1=${BAT_WARN1:-15} WARN2=${BAT_WARN2:-10} CRIT=${BAT_CRIT:-5}   # percent
-EMPTY=${BAT_EMPTY_UV:-3350000}       # corrected volts at which to power off whatever the level says
+EMPTY=${BAT_EMPTY_UV:-3350000}       # corrected volts at which to power off whatever the level says (the cell's way of saying 'I'm done')
 FULLV=${BAT_FULL_UV:-4180000}        # at or above this, with the charge current down, the pack is full
 FULLI=${BAT_FULL_UA:-200000}         # "down" means below this current
 VMIN=${BAT_CURVE_MIN_UV:-3000000}    # the voltage range of the curve below
@@ -550,6 +550,7 @@ say() {
 }
 
 shutdown_soon() {
+    # thirty seconds: enough time to find the charger, not enough time to find the charger under the sofa
     say "Battery critical ($cap%). Shutting down in 30 seconds. Plug in the charger to stop it."
     i=0
     while [ $i -lt 6 ]; do
@@ -678,6 +679,7 @@ watch() {
             polls=0
             [ -n "$dirty" ] && { flush; dirty=; }
         fi
+        # nap, but with one ear open for TERM, so shutdown does not have to wait for us to wake up
         sleep "$NAP" &
         wait $!
     done
