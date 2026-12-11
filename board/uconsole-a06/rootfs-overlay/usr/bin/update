@@ -97,7 +97,10 @@ old=$(slot_get "$RELEASE" built)
 # a file from disk: make sure the .txt belongs to this image before anything is written
 if [ -n "$local" ]; then
     # trust, but verify: the sum catches a bad download, though not a very determined cat on the keyboard
-    # (pass the check and you pass. Fail it and nothing changes, and nobody is the worse for it.)
+    # (pass the check and you pass. Fail it before anything is written and nothing changes.)
+    # TODO: sign the releases. The sum comes from the same release as the image, so it
+    # catches a broken download, not someone tampering with the release. Signing fixes that,
+    # and it is worth doing before other people rely on updates.
     [ "$(sha256sum < "$local" | cut -d' ' -f1)" = "$sum" ] ||
         fail "that .txt does not match the image, or the image is damaged; nothing changed"
 fi
@@ -153,8 +156,11 @@ show() {
     { xz -dc || touch "$tmp/bad"; } | dd of="$target" bs=4M 2>/dev/null ||
     touch "$tmp/bad"
 wait $hasher
-[ ! -e "$tmp/bad" ] || fail "download or write failed; nothing changed"
-[ "$(cut -d' ' -f1 "$tmp/sum")" = "$sum" ] || fail "checksum mismatch; nothing changed"
+# From here the spare slot has been written over, so a failure leaves the system you are
+# running untouched but destroys the old backup. The message has to say so.
+lost="The system you are running is fine, but the spare slot was overwritten, so there is no backup system until the next update works."
+[ ! -e "$tmp/bad" ] || fail "download or write failed. $lost"
+[ "$(cut -d' ' -f1 "$tmp/sum")" = "$sum" ] || fail "checksum mismatch. $lost"
 sync
 
 slot_set "$now" $next || fail "cannot write to the boot partition"

@@ -9,9 +9,13 @@ INIT=${INIT:-/etc/init.d/S45wifi}
 printf 'Network name: '
 IFS= read -r ssid
 printf 'Password: '
+# Ctrl+C at the prompt must not leave the terminal with echo off, or the next thing you type is invisible.
+trap 'stty echo 2>/dev/null' EXIT
+trap 'echo; exit 130' INT TERM HUP
 stty -echo 2>/dev/null
 IFS= read -r pass
 stty echo 2>/dev/null
+trap - EXIT INT TERM HUP
 echo
 printf 'Country code, ISO 3166-1 (for example GB, US, DE) [GB]: '
 read -r country
