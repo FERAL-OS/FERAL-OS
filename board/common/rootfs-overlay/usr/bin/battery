@@ -7,7 +7,8 @@
 #        battery power    show how many watts each gear and brightness uses, as learned
 #        battery export   print what it has learned as CSV, to plot or keep
 #        battery help     show this
-# The chip's own percentage is not trusted. A watcher started at boot works the level
+# The chip's own percentage is not trusted. (The AXP228 is an optimist about being empty:
+# it says 2% while the pack is at 6%, so we do the maths ourselves.) A watcher started at boot works the level
 # out itself: it counts the charge going in and out, corrects the drift from the
 # voltage (allowing for how much the load makes it sag), and learns this pack's real
 # capacity and voltage curve from a full discharge. It warns at 15% and 10%, and at 5%
@@ -52,7 +53,7 @@ STEEPV=${BAT_STEEP_UV:-3700000}      # below this the curve is steep, so the vol
 RESTI=${BAT_REST_UA:-150000}         # under this current the pack counts as at rest
 STEPI=${BAT_STEP_UA:-400000}         # a load change this big is used to measure resistance
 LEARNI=${BAT_LEARN_MAX_UA:-3000000}      # the curve is only refined while the current is under this
-RDEF=${BAT_R_DEFAULT_MOHM:-100}      # pack resistance (milliohms) until it has been measured
+RDEF=${BAT_R_DEFAULT_MOHM:-100}      # pack resistance (milliohms) until it has been measured: a guess, educated, slightly
 # BAT_RATED_UAH: the pack's rated charge in microamp-hours, if the board's own figure is wrong
 usage() { sed -n 's/^# \(usage\|       \)/\1/p' "$0"; }
 read1() { cat "$1" 2>/dev/null; }
@@ -385,6 +386,7 @@ hook() {
 
 show() {
     bat=$(find_bat) || { echo "No battery found"; exit 1; }
+    # the chip's reading, kept as a backup in case the partially vibe coded spaghetti holding this together fails
     chip=$(read1 "$bat/capacity")
     pm=$(gauge_field 1)
     cap=$chip
