@@ -421,8 +421,14 @@ static int thick(int h)
 	return h / 9 < 2 ? 2 : h / 9;
 }
 
+// The big time keeps every digit the same width, like a real clock, so it does not jiggle.
+// The date and the battery number set this, and a 1 then takes only the width of its bar.
+static int narrow1;
+
 static int cell(int h, char c)
 {
+	if (narrow1 && c == '1')
+		return thick(h);
 	if (c == '-')
 		return h * 3 / 10;
 	return c == ':' ? thick(h) : h * 11 / 20;
@@ -530,6 +536,7 @@ static void draw_battery(int pct, int charging)
 	rect(x + 2 * t, y + 2 * t, fill, bh - 4 * t, rgb);
 
 	snprintf(num, sizeof num, "%d", pct);
+	narrow1 = 1;
 	nw = text_width(num, bh);
 	x -= bh / 2 + nw;
 	draw_text(x, y, bh, num, rgb);
@@ -549,6 +556,7 @@ static void draw_all(const struct tm *t, int pct, int charging)
 	char date[32], tstr[16], suffix;
 	int th = sh / 2, dh, gap, block, total, sufh, x, y;
 
+	narrow1 = 0;
 	fmt_date(t, date, sizeof date);
 	fmt_time(t, tstr, sizeof tstr, &suffix);
 	for (;; th -= 4) {
@@ -570,6 +578,7 @@ static void draw_all(const struct tm *t, int pct, int charging)
 	if (suffix)
 		draw_char(x + text_width(tstr, th) + thick(th) * 2, y + th - sufh,
 			  sufh, suffix, ORANGE);
+	narrow1 = 1;
 	draw_text((sw - text_width(date, dh)) / 2, y + th + gap, dh, date, DIM);
 	if (pct >= 0)
 		draw_battery(pct, charging);
