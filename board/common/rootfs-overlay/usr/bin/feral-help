@@ -4,6 +4,7 @@
 # usage: help               which commands have help (also feral-help)
 #        help COMMAND       show it, for example: help textsize
 # The shell's own list of built-in commands comes after.
+# Just Read the Instructions. (A Culture ship, and still good advice.)
 if [ -n "$1" ]; then
     command -v "$1" >/dev/null 2>&1 || { echo "No command called $1"; exit 1; }
     case $1 in

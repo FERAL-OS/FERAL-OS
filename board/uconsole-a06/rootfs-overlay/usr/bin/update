@@ -53,6 +53,7 @@ board=$(slot_get "$RELEASE" board)
 name=feral-update-$board
 
 tmp=$(mktemp -d) || exit 1
+# (Knocks the temp folder off the table, like a cat, but on purpose.)
 trap 'rm -rf "$tmp"; unsplash' EXIT
 
 if [ -n "$local" ]; then
@@ -124,7 +125,12 @@ case $now in
 esac
 target=${TARGET:-$(feral_disk)$part}
 
+# slot.env: slot= is the system that is known good, try= is a new one to boot once. Before
+# writing, try is set to none, so a power cut mid-write boots the system you are running.
+# After the checksum passes, try is set to the new system. It is kept only if it boots far
+# enough to confirm itself (S99confirm); otherwise the next boot is the old one again.
 # from here the other slot is half written, so make sure it is not booted
+# (Schrodinger's slot: neither bootable nor not, until someone reboots it.)
 slot_set "$now" none || fail "cannot write to the boot partition"
 
 say "Writing $commit to system $next. Keep it powered."
@@ -149,6 +155,7 @@ else
 fi
 
 # the loaf cat, if it is there, passes the download through and shows progress
+# (This bar is honest, unlike the cake.)
 show() {
     if command -v feral-splash >/dev/null; then feral-splash --hold "${size:-0}" ${picture:+"$picture"}; else cat; fi
 }

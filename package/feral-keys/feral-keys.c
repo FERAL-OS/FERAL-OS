@@ -88,6 +88,7 @@ static void step(int dir)
     put_int(save ? save : "/etc/feral-brightness", new);
 }
 
+// (Who wakes the screen: see the comment in the brightness command.)
 // "brightness off" leaves the level to put back in a small file. While that file exists,
 // any key turns the screen back on at that level. (When the screensaver turned the light
 // off there is no file: the screensaver wakes the screen itself.)
@@ -127,6 +128,9 @@ static int has_key(int fd, int code)
     return keys[code / 8] & (1 << (code % 8));
 }
 
+// The A06 keyboard is several input devices: "Consumer Control" has the Fn brightness keys,
+// "Keyboard" has the letters, and the gamepad and trackball are separate again. Watching only
+// the first one is why waking on a letter key once failed. Do not narrow this back down.
 // Watch the keys that change the brightness, and any real keyboard, so a key press can wake the
 // screen. A keyboard can show up as more than one device: the Fn brightness keys may come from
 // one and the letters from another, and the wake has to hear both. A mouse has no letters.

@@ -40,6 +40,7 @@ CI=${CI:-$WORK/charge_current}
 MODEL=${MODEL:-/etc/feral-battery-model}
 BL=${BL:-$(ls -d /sys/class/backlight/* 2>/dev/null | head -n 1)}
 NAP=${NAP:-30}
+# Premature optimisation is the root of all evil, Knuth said. This is mature optimisation, at best adolescent.
 FLUSHN=${FLUSHN:-10}               # polls between saves of what it has learned, so 5 minutes
 SETTLE=${SETTLE:-180}
 SHORT=${SHORT:-5}
@@ -160,6 +161,11 @@ gauge_field() { [ -s "$GF" ] && awk -v n="$1" '{ print $n }' "$GF"; }
 # Capacity is learned by running a full pack down to a set voltage (BAT_LEARN_UV, default about
 # 3.55 V, set per board). The label is a hope, the
 # learned number is a measurement. The chip's percentage is a rumour, shown for entertainment.
+# The S line of the model file (charges are in microamp-hours):
+# qrem charge left, qc charge counted since the last full charge, q capacity (rated at first,
+# then learned), chain 1 while the count is unbroken since a full charge, restc time at rest
+# in 30 second steps, qout charge counted out since full, qdone 1 once this discharge has
+# been used to learn, lq full discharges learned from, clean 1 if the last stop was clean.
 gauge() {
     ri=$(awk '$1 == "R" && $3 >= 5 { print $2 }' "$MW" 2>/dev/null)
     awk -v mode="$1" -v v="$2" -v i="$3" -v st="$4" -v dt="$5" -v rated="$RATED" -v rmo="${ri:-$RDEF}" -v out="$MW.tmp" -v vmin="$VMIN" -v vmax="$VMAX" -v curve="$CURVE" -v fullv="$FULLV" -v fulli="$FULLI" -v learnv="$LEARNV" -v steepv="$STEEPV" -v resti="$RESTI" -v learni="$LEARNI" '

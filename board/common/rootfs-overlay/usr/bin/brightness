@@ -10,6 +10,10 @@
 BL=${BL:-$(ls -d /sys/class/backlight/* 2>/dev/null | head -n 1)}
 SAVE=${SAVE:-/etc/feral-brightness}
 # "brightness off" leaves the level to put back here. feral-keys reads it when a key is pressed.
+# The screensaver dims and blanks the light itself and puts it back on any key.
+# "brightness off" is different: it leaves the level in $OFF and feral-keys puts it back.
+# The clock never touches a light that is already at 0, and feral-keys does nothing without
+# the note, so neither can undo the other.
 OFF=${OFF:-/run/feral/screen-off}
 usage() { sed -n 's/^# \(usage\|       \)/\1/p' "$0"; }
 

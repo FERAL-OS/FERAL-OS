@@ -314,6 +314,8 @@ static void dim_screen(void)
 	}
 }
 
+// (Who wakes the screen: see the comment in the brightness command. The clock only puts back
+// a light that it dimmed or blanked itself.)
 // If no brightness has ever been saved, save this one before the light goes off, so a
 // reboot while the screen is off does not come back at some default. An existing saved
 // level is left alone.
@@ -385,6 +387,12 @@ static uint32_t channel(uint32_t v, struct fb_bitfield f)
 	return (v >> (8 - f.length)) << f.offset;
 }
 
+// The A06 panel is a portrait 720x1280 screen mounted sideways, so the console is rotated
+// and you see 1280x720. Everything is drawn in what you see, and turned into panel
+// coordinates here. That is why width and height swap in open_screen().
+// TODO: make the clock hardware agnostic. The screen size and rotation are read from the
+// system, but it only handles 16 and 32 bit pixels, assumes a framebuffer console, and uses
+// the first backlight it finds. Try it on another screen before calling it done.
 // x and y are as the user sees the screen, after console rotation
 static void pixel(int x, int y, uint32_t rgb)
 {
@@ -922,6 +930,7 @@ static void scan_inputs(int *fds, char names[][300], int *count)
 		closedir(d);
 }
 
+// Sleeper Service. (A Culture ship, and a job title.)
 static int daemon_main(void)
 {
 	int fds[MAX_DEVS], count = 0, saving = 0;

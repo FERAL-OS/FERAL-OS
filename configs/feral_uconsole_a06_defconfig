@@ -3,6 +3,7 @@ BR2_cortex_a72_a53=y
 BR2_TOOLCHAIN_EXTERNAL=y
 BR2_TOOLCHAIN_EXTERNAL_BOOTLIN=y
 BR2_TOOLCHAIN_EXTERNAL_BOOTLIN_AARCH64_GLIBC_STABLE=y
+# A chosen name is a real name. The hostname is allowed to be one too.
 BR2_TARGET_GENERIC_HOSTNAME="paw"
 BR2_TARGET_GENERIC_ISSUE="feral OS"
 # public default; SSH stays off until it is changed on the device
