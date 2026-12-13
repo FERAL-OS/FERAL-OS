@@ -62,7 +62,7 @@ You need a supported board and a microSD card of at least 16GB. Writing to the c
 
 | Command | Does |
 | --- | --- |
-| `update` | Installs the newest release, then restarts. `update --no-reboot` stops before the restart, and `update help` lists the rest. |
+| `update` | Installs the newest release, then restarts. `update --file` installs an update file from the current folder or the boot partition. `update --no-reboot` stops before the restart, and `update help` lists the rest. |
 | `wifi` | Joins a network. |
 | `wifipower` | WiFi power saving makes SSH sluggish. By default it is switched off while you are logged in over SSH or the device is charging, and left on otherwise to save battery. `wifipower ssh off` and `wifipower charging off` turn each of those off. |
 | `brightness` | Shows or sets the screen brightness (uConsole). Try `brightness up`, `down`, `min`, `max` or a number. `brightness off` turns the screen off and any key turns it back on. The Fn brightness keys work too, and the level is kept across reboots. |

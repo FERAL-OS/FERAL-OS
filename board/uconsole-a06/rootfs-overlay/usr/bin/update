@@ -6,7 +6,8 @@
 # usage: update               install the newest release
 #        update --snapshot    install the newest build, tested or not
 #        update --no-reboot   install, but do not restart afterwards
-#        update --file FILE   install FILE.img.xz from disk (its .txt must be beside it)
+#        update --file [FILE] install FILE.img.xz from disk (its .txt must be beside it);
+#                             without FILE, look here and then on the boot partition
 #        update check         only say whether there is something newer
 #        update on | off      daily check
 #        update on boot       also check while booting
@@ -19,7 +20,7 @@ NOTICE=${NOTICE:-/run/feral-update}
 OFF=${OFF:-/etc/feral-no-update-check}
 BOOT=${BOOT:-/etc/feral-update-on-boot}
 
-check_only= quiet= channel=release reboot=1 local=
+check_only= quiet= channel=release reboot=1 local= find= card=
 while [ $# -gt 0 ]; do
     a=$1; shift
     case $a in
@@ -27,7 +28,11 @@ while [ $# -gt 0 ]; do
         -q) quiet=1 ;;
         --snapshot) channel=snapshot ;;
         --no-reboot) reboot= ;;
-        --file) local=$1; shift ;;
+        --file)
+            case $1 in
+                ''|-*) find=1 ;;
+                *) local=$1; shift ;;
+            esac ;;
         off) touch "$OFF"; rm -f "$BOOT" "$NOTICE"; echo "Update checks off"; exit 0 ;;
         on)
             rm -f "$OFF" "$BOOT"
@@ -55,6 +60,30 @@ name=feral-update-$board
 tmp=$(mktemp -d) || exit 1
 # (Knocks the temp folder off the table, like a cat, but on purpose.)
 trap 'rm -rf "$tmp"; unsplash' EXIT
+
+if [ -n "$find" ]; then
+    if [ -f "$name.img.xz" ]; then
+        local=$PWD/$name.img.xz
+    else
+        # copy it off the boot partition and unmount at once, so clearing up $tmp
+        # can never reach the card
+        m=${BOOTDIR:-}
+        if [ -z "$m" ]; then
+            m=$(mktemp -d) || fail "cannot make a temporary folder"
+            mount -t vfat "$(feral_disk)3" "$m" || { rmdir "$m"; fail "cannot read the boot partition"; }
+        fi
+        if [ -f "$m/$name.img.xz" ]; then
+            card=1 local=$tmp/$name.img.xz
+            for f in img.xz txt ppm.gz; do
+                [ ! -f "$m/$name.$f" ] || cp "$m/$name.$f" "$tmp/" || card=bad
+            done
+        fi
+        [ -n "${BOOTDIR:-}" ] || { umount "$m" && rmdir "$m"; }
+        [ "$card" != bad ] || fail "cannot copy the update off the boot partition"
+        [ -n "$card" ] || fail "no $name.img.xz here or on the boot partition"
+    fi
+    say "Found $name.img.xz ${card:+on the boot partition}"
+fi
 
 if [ -n "$local" ]; then
     # an update from a file, for example one left on the boot partition
@@ -95,17 +124,6 @@ commit=$(slot_get "$tmp/info" commit | cut -c1-7)
 old=$(slot_get "$RELEASE" built)
 [ "$new" -gt "${old:-0}" ] 2>/dev/null || nothing "Up to date"
 
-# a file from disk: make sure the .txt belongs to this image before anything is written
-if [ -n "$local" ]; then
-    # trust, but verify: the sum catches a bad download, though not a very determined cat on the keyboard
-    # (pass the check and you pass. Fail it before anything is written and nothing changes.)
-    # TODO: sign the releases. The sum comes from the same release as the image, so it
-    # catches a broken download, not someone tampering with the release. Signing fixes that,
-    # and it is worth doing before other people rely on updates.
-    [ "$(sha256sum < "$local" | cut -d' ' -f1)" = "$sum" ] ||
-        fail "that .txt does not match the image, or the image is damaged; nothing changed"
-fi
-
 if [ -n "$check_only" ]; then
     flag=
     [ $channel = snapshot ] && flag=" --snapshot"
@@ -113,6 +131,23 @@ if [ -n "$check_only" ]; then
     say "$(cat "$NOTICE")"
     exit 0
 fi
+
+# get the whole image and check it before the spare slot is touched, so a bad download
+# costs nothing
+if [ -n "$local" ]; then
+    image=$local
+else
+    image=$tmp/image.img.xz
+    say "Downloading $commit"
+    curl -fsSL -o "$image" "$image_url" || fail "download failed; nothing changed"
+fi
+# trust, but verify: the sum catches a bad download, though not a very determined cat on the keyboard
+# (pass the check and you pass. Fail it before anything is written and nothing changes.)
+# TODO: sign the releases. The sum comes from the same release as the image, so it
+# catches a broken download, not someone tampering with the release. Signing fixes that,
+# and it is worth doing before other people rely on updates.
+[ "$(sha256sum < "$image" | cut -d' ' -f1)" = "$sum" ] ||
+    fail "checksum mismatch, so the image or its .txt is damaged; nothing changed"
 
 # Transition done safely: the old slot stays exactly as it was until the new one proves it can
 # boot, so there is always a way back. Some people wish they had a safety net like this for
@@ -127,16 +162,13 @@ target=${TARGET:-$(feral_disk)$part}
 
 # slot.env: slot= is the system that is known good, try= is a new one to boot once. Before
 # writing, try is set to none, so a power cut mid-write boots the system you are running.
-# After the checksum passes, try is set to the new system. It is kept only if it boots far
+# After the write succeeds, try is set to the new system. It is kept only if it boots far
 # enough to confirm itself (S99confirm); otherwise the next boot is the old one again.
 # from here the other slot is half written, so make sure it is not booted
 # (Schrodinger's slot: neither bootable nor not, until someone reboots it.)
 slot_set "$now" none || fail "cannot write to the boot partition"
 
 say "Writing $commit to system $next. Keep it powered."
-mkfifo "$tmp/pipe"
-sha256sum < "$tmp/pipe" > "$tmp/sum" &
-hasher=$!
 # show the new version's own picture; without one, the installed one is used
 picture=
 if [ -n "$local" ]; then
@@ -154,24 +186,31 @@ else
     note "update: no new picture, using the installed one"
 fi
 
-# the loaf cat, if it is there, passes the download through and shows progress
+# the loaf cat, if it is there, passes the image through and shows progress
 # (This bar is honest, unlike the cake.)
 show() {
     if command -v feral-splash >/dev/null; then feral-splash --hold "${size:-0}" ${picture:+"$picture"}; else cat; fi
 }
-{ if [ -n "$local" ]; then cat "$local"; else curl -fsSL "$image_url"; fi; } | show | tee "$tmp/pipe" |
-    { xz -dc || touch "$tmp/bad"; } | dd of="$target" bs=4M 2>/dev/null ||
+cat "$image" | show | { xz -dc || touch "$tmp/bad"; } | dd of="$target" bs=4M 2>/dev/null ||
     touch "$tmp/bad"
-wait $hasher
 # From here the spare slot has been written over, so a failure leaves the system you are
 # running untouched but destroys the old backup. The message has to say so.
 lost="The system you are running is fine, but the spare slot was overwritten, so there is no backup system until the next update works."
-[ ! -e "$tmp/bad" ] || fail "download or write failed. $lost"
-[ "$(cut -d' ' -f1 "$tmp/sum")" = "$sum" ] || fail "checksum mismatch. $lost"
+[ ! -e "$tmp/bad" ] || fail "write failed. $lost"
 sync
 
 slot_set "$now" $next || fail "cannot write to the boot partition"
 rm -f "$NOTICE"
+# take it off the card, as the boot-time install does. Left there, a system that failed to
+# start would be installed again after every fallback.
+if [ -n "$card" ]; then
+    m=${BOOTDIR:-}
+    [ -n "$m" ] || { m=$(mktemp -d) && mount -t vfat "$(feral_disk)3" "$m"; } ||
+        fail "installed, but cannot remove the files from the boot partition; delete them before rebooting"
+    rm -f "$m/$name.img.xz" "$m/$name.txt" "$m/$name.ppm.gz"
+    sync
+    [ -n "${BOOTDIR:-}" ] || { umount "$m" && rmdir "$m"; }
+fi
 unsplash
 # Rebooting is done when you ask, or after a countdown you can see. It never happens in the
 # middle of your sentence at 3pm because something "needed to finish updating".
