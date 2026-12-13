@@ -856,6 +856,8 @@ static void stop_saver(void)
 	int fd;
 
 	usleep(40000);   // 40 ms: long enough for the key to arrive, short enough that nobody notices. Magic number, very small magic.
+	// (The gap between wanting something and the machine doing it is the only bandwidth we can
+	// shrink. Track 3, if you know the album.)
 	fd = open("/dev/tty1", O_RDONLY | O_NOCTTY | O_NONBLOCK);
 	if (fd >= 0) {
 		tcflush(fd, TCIFLUSH);
