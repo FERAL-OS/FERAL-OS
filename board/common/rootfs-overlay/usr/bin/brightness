@@ -20,6 +20,7 @@ now=$(cat "$BL/brightness")
 case ${1:-show} in
     show) if [ "$now" = 0 ]; then echo "Brightness 0 of $max (off, press a key)"; else echo "Brightness $now of $max"; fi; exit 0 ;;
     off)
+        # 4'33" for as long as you like.
         if [ "$now" -gt 0 ]; then
             # put back the level you chose, not the dimmed one the screensaver may be showing
             back=$(cat "$SAVE" 2>/dev/null)

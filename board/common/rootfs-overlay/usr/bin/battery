@@ -582,6 +582,7 @@ shutdown_soon() {
         [ "$(read1 "$1/status")" = Discharging ] || { say "Charger connected. Staying on."; return 1; }
         i=$((i + 1))
     done
+    # It goes quietly. HAL sang Daisy Bell on the way out; we only print a line.
     say "Shutting down now."
     hook shutdown
     [ -n "$(ls "$HOOKDIR" 2>/dev/null)" ] && sleep "$SHORT"
@@ -627,6 +628,7 @@ watch() {
         if [ "$st" = Discharging ] && [ -n "$cap" ]; then
             echo "$now $cap" >> "$LOG"
             tail -n 60 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
+            # Staying alive is the whole job here. (Bee Gees, but only the title.)
             [ "$cap" -le "$WARN1" ] && [ -z "$w1" ] && { w1=1; say "Battery low: $cap%. Plug in the charger."; hook low; }
             [ "$cap" -le "$WARN2" ] && [ -z "$w2" ] && { w2=1; say "Battery very low: $cap%. Plug in the charger now."; hook critical; }
             # smoothed power draw

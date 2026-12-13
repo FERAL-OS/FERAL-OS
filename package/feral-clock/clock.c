@@ -144,6 +144,7 @@ static void fmt_date(const struct tm *t, char *out, size_t n)
 // the time, and for 12 hour time the A or P of AM or PM in suffix (the M is added when drawing)
 // 12h mode is here for anyone whose day runs in twelve hour halves, twice a day, on schedule.
 // Some routines are worth keeping, and it is nice when the clock agrees.
+// (Time Today, Kero Kero Bonito. A fine song and a fair description.)
 static void fmt_time(const struct tm *t, char *out, size_t n, char *suffix)
 {
 	int h = t->tm_hour;

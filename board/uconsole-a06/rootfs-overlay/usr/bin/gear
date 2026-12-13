@@ -64,6 +64,7 @@ show() {
 	case $g in
 	1) g="1 (eepy)" ;;   # one little core, 600 MHz, asleep in a sunbeam
 	3) g="3 (loaf)" ;;   # four little cores, tucked in, paws under the chest
+	# gear 6 is harder, better, faster, stronger. (Daft Punk, but only the title.)
 	6) g="6 (zoomies)" ;;   # everything on: wall running, sliding, and shouting something rude at whatever is chasing it
 	esac
 	echo "gear $g"
