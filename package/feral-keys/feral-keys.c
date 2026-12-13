@@ -127,9 +127,12 @@ static int has_key(int fd, int code)
     return keys[code / 8] & (1 << (code % 8));
 }
 
+// Watch the keys that change the brightness, and any real keyboard, so a key press can wake the
+// screen. A keyboard can show up as more than one device: the Fn brightness keys may come from
+// one and the letters from another, and the wake has to hear both. A mouse has no letters.
 static int wants(int fd)
 {
-    return has_key(fd, KEY_BRIGHTNESSUP) && has_key(fd, KEY_BRIGHTNESSDOWN);
+    return (has_key(fd, KEY_BRIGHTNESSUP) && has_key(fd, KEY_BRIGHTNESSDOWN)) || has_key(fd, KEY_A);
 }
 
 // 1 = keep reading, 0 = this device is gone

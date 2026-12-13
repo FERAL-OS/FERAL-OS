@@ -303,8 +303,8 @@ static void dim_screen(void)
 		strncpy(bl_dir, d, sizeof bl_dir - 1);
 	}
 	cur = bl_get(bl_dir, "brightness");
-	if (cur < 0)
-		return;
+	if (cur < 1)
+		return;		// already off ("brightness off"): not ours to touch, and not ours to put back
 	bl_saved = cur;
 	bl_level = cur;
 	if (cur > SAVER_LEVEL) {
