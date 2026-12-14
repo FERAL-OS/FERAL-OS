@@ -83,9 +83,9 @@ the device restarts and the old one comes back by itself. `update --snapshot`
 takes untested builds too.
 
 An update can also be dropped onto the boot partition from another computer:
-`feral-update-<board>.img.xz` and its `.txt`. At the end of boot, `S99sideload`
+`feral-update-<board>.tar`. At the end of boot, `S99sideload`
 checks the board, that it is newer and the SHA-256 sum, installs it with
-`update --file`, removes the files and restarts. A file that fails is renamed
+`update --file`, removes the file and restarts. A file that fails is renamed
 to `.failed` so it is not tried every boot.
 
 PAW checks for releases once a day when WiFi is set up. `update on boot` also

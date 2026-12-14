@@ -6,7 +6,7 @@
 # usage: update               install the newest release
 #        update --snapshot    install the newest build, tested or not
 #        update --no-reboot   install, but do not restart afterwards
-#        update --file [FILE] install FILE.img.xz from disk (its .txt must be beside it);
+#        update --file [FILE] install an update .tar from disk;
 #                             without FILE, look here and then on the boot partition
 #        update check         only say whether there is something newer
 #        update on | off      daily check
@@ -62,8 +62,8 @@ tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"; unsplash' EXIT
 
 if [ -n "$find" ]; then
-    if [ -f "$name.img.xz" ]; then
-        local=$PWD/$name.img.xz
+    if [ -f "$name.tar" ]; then
+        local=$PWD/$name.tar
     else
         # copy it off the boot partition and unmount at once, so clearing up $tmp
         # can never reach the card
@@ -72,27 +72,30 @@ if [ -n "$find" ]; then
             m=$(mktemp -d) || fail "cannot make a temporary folder"
             mount -t vfat "$(feral_disk)3" "$m" || { rmdir "$m"; fail "cannot read the boot partition"; }
         fi
-        if [ -f "$m/$name.img.xz" ]; then
-            card=1 local=$tmp/$name.img.xz
-            for f in img.xz txt ppm.gz; do
-                [ ! -f "$m/$name.$f" ] || cp "$m/$name.$f" "$tmp/" || card=bad
-            done
+        if [ -f "$m/$name.tar" ]; then
+            card=1 local=$tmp/$name.tar
+            cp "$m/$name.tar" "$local" || card=bad
         fi
         [ -n "${BOOTDIR:-}" ] || { umount "$m" && rmdir "$m"; }
         [ "$card" != bad ] || fail "cannot copy the update off the boot partition"
-        [ -n "$card" ] || fail "no $name.img.xz here or on the boot partition"
+        [ -n "$card" ] || fail "no $name.tar here or on the boot partition"
     fi
-    say "Found $name.img.xz ${card:+on the boot partition}"
+    say "Found $name.tar ${card:+on the boot partition}"
 fi
+
+# one .tar holds the system, its description and its picture
+unpack() {
+    tar -xf "$1" -C "$tmp" "$name.img.xz" "$name.txt" || fail "$1 is damaged; nothing changed"
+    tar -xf "$1" -C "$tmp" "$name.ppm.gz" 2>/dev/null
+    # Windows editors may have made the line endings CRLF. Windows has been doing this since
+    # 1981 and has never once been asked to, so we quietly clean up after it.
+    tr -d '\r' < "$tmp/$name.txt" > "$tmp/info" || fail "cannot read $name.txt"
+}
 
 if [ -n "$local" ]; then
     # an update from a file, for example one left on the boot partition
-    base=${local%.img.xz}
-    [ "$base" != "$local" ] && [ -f "$local" ] && [ -f "$base.txt" ] ||
-        fail "need $local and its .txt beside it"
-    # Windows editors may have made the line endings CRLF. Windows has been doing this since
-    # 1981 and has never once been asked to, so we quietly clean up after it.
-    tr -d '\r' < "$base.txt" > "$tmp/info" || fail "cannot read $base.txt"
+    [ -f "$local" ] || fail "no file called $local"
+    unpack "$local"
 else
     [ $channel = release ] && url=$API/releases/latest || url="$API/releases?per_page=20"
     code=$(curl -sSL --max-time 60 -o "$tmp/json" -w '%{http_code}' "$url") ||
@@ -104,16 +107,14 @@ else
     # GitHub does not list releases newest first when a proper release sits among the
     # snapshots, so sort by the time each was published
     pick='if type == "array" then
-        map(select((.draft | not) and any(.assets[]?; .name == "'"$name"'.txt")))
+        map(select((.draft | not) and any(.assets[]?; .name == "'"$name"'.tar")))
         | sort_by(.published_at) | reverse | .[0]
         else . end'
-    asset() {
-        jq -r "$pick | .assets[]? | select(.name == \"$1\") | .browser_download_url" "$tmp/json"
-    }
-    info_url=$(asset "$name.txt")
-    image_url=$(asset "$name.img.xz")
-    [ -n "$info_url" ] && [ -n "$image_url" ] || nothing "Nothing to update to yet for $board"
-    curl -fsSL --max-time 60 -o "$tmp/info" "$info_url" || fail "cannot download"
+    tar_url=$(jq -r "$pick | .assets[]? | select(.name == \"$name.tar\") | .browser_download_url" "$tmp/json")
+    [ -n "$tar_url" ] || nothing "Nothing to update to yet for $board"
+    # the release notes carry the description, so checking does not download the system
+    jq -r "$pick | .body" "$tmp/json" | tr -d '\r' |
+        sed -n "/^<!-- $name\$/,/^-->\$/p" > "$tmp/info"
 fi
 [ "$(slot_get "$tmp/info" board)" = "$board" ] ||
     fail "that release is not made for $board; nothing changed"
@@ -134,20 +135,23 @@ fi
 
 # get the whole image and check it before the spare slot is touched, so a bad download
 # costs nothing
-if [ -n "$local" ]; then
-    image=$local
-else
-    image=$tmp/image.img.xz
+if [ -z "$local" ]; then
     say "Downloading $commit"
-    curl -fsSL -o "$image" "$image_url" || fail "download failed; nothing changed"
+    curl -fsSL -o "$tmp/$name.tar" "$tar_url" || fail "download failed; nothing changed"
+    unpack "$tmp/$name.tar"
+    [ "$(slot_get "$tmp/info" board)" = "$board" ] ||
+        fail "that release is not made for $board; nothing changed"
+    sum=$(slot_get "$tmp/info" sha256)
+    size=$(slot_get "$tmp/info" size)
 fi
+image=$tmp/$name.img.xz
 # trust, but verify: the sum catches a bad download, though not a very determined cat on the keyboard
 # (pass the check and you pass. Fail it before anything is written and nothing changes.)
 # TODO: sign the releases. The sum comes from the same release as the image, so it
 # catches a broken download, not someone tampering with the release. Signing fixes that,
 # and it is worth doing before other people rely on updates.
 [ "$(sha256sum < "$image" | cut -d' ' -f1)" = "$sum" ] ||
-    fail "checksum mismatch, so the image or its .txt is damaged; nothing changed"
+    fail "checksum mismatch, so the update is damaged; nothing changed"
 
 # Transition done safely: the old slot stays exactly as it was until the new one proves it can
 # boot, so there is always a way back. Some people wish they had a safety net like this for
@@ -171,13 +175,7 @@ slot_set "$now" none || fail "cannot write to the boot partition"
 say "Writing $commit to system $next. Keep it powered."
 # show the new version's own picture; without one, the installed one is used
 picture=
-if [ -n "$local" ]; then
-    if [ -f "$base.ppm.gz" ]; then cp "$base.ppm.gz" "$tmp/picture.gz"; else rm -f "$tmp/picture.gz"; fi
-else
-    picture_url=$(asset "$name.ppm.gz")
-    [ -z "$picture_url" ] ||
-        curl -fsSL --max-time 60 --max-filesize 4000000 -o "$tmp/picture.gz" "$picture_url"
-fi
+[ ! -f "$tmp/$name.ppm.gz" ] || cp "$tmp/$name.ppm.gz" "$tmp/picture.gz"
 if [ -s "$tmp/picture.gz" ] &&
     gzip -dc "$tmp/picture.gz" | head -c 4000000 > "$tmp/picture.ppm"; then
     picture=$tmp/picture.ppm
@@ -207,7 +205,7 @@ if [ -n "$card" ]; then
     m=${BOOTDIR:-}
     [ -n "$m" ] || { m=$(mktemp -d) && mount -t vfat "$(feral_disk)3" "$m"; } ||
         fail "installed, but cannot remove the files from the boot partition; delete them before rebooting"
-    rm -f "$m/$name.img.xz" "$m/$name.txt" "$m/$name.ppm.gz"
+    rm -f "${m:?}/${name:?}.tar"
     sync
     [ -n "${BOOTDIR:-}" ] || { umount "$m" && rmdir "$m"; }
 fi

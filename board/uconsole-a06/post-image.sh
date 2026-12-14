@@ -12,3 +12,6 @@ xz -T0 -c rootfs.ext4 > "feral-update-$board.img.xz"
     echo "sha256=$(sha256sum "feral-update-$board.img.xz" | cut -d' ' -f1)"
 } > "feral-update-$board.txt"
 mv feral-update.ppm.gz "feral-update-$board.ppm.gz"
+# the one file people download to update; the loose ones are for devices that predate it
+tar -cf "feral-update-$board.tar" "feral-update-$board.txt" "feral-update-$board.img.xz" \
+    "feral-update-$board.ppm.gz"

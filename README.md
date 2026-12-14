@@ -45,11 +45,11 @@ On the uConsole the small boot partition is 512MB on a freshly written card, and
 
 You need a supported board and a microSD card of at least 16GB. Writing to the card erases everything on it.
 
-1. On the [releases page](https://github.com/FERAL-OS/FERAL-OS/releases), download the file named `feral-<board>-<version>.img.xz` (a snapshot has its date and time instead of a version), using the board name from the table above. Only use the one for your board, and not the `feral-update` files, which are for the `update` command.
+1. On the [releases page](https://github.com/FERAL-OS/FERAL-OS/releases), download the file named `feral-<board>-<version>-sdcard.img.xz` (a snapshot has its date and time instead of a version), using the board name from the table above. Only use the one for your board, and not the `feral-update` file, which is for the `update` command. The `source-and-licences` zip holds the source code of the software in the image.
 2. Write it to the card. With [balenaEtcher](https://etcher.balena.io/) or Raspberry Pi Imager (choose "Use custom"), pick the `.img.xz` file as it is. On Linux:
 
    ```bash
-   xz -dc feral-<board>-<version>.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
+   xz -dc feral-<board>-<version>-sdcard.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
    ```
 
    Replace `/dev/sdX` with your card. Check with `lsblk` first, because the wrong device loses its data.
@@ -73,7 +73,7 @@ You need a supported board and a microSD card of at least 16GB. Writing to the c
 | `help` | Lists the commands that have help. `help textsize` shows the help of one. It also shows the shell's own built-in commands. |
 | `credits` | Who made feral OS and the open source projects it is built from. |
 
-To update without a network, copy `feral-update-<board>.img.xz` and `feral-update-<board>.txt` from the releases page onto the card's small boot partition (the one your computer can see) and boot it. The device installs them, deletes them and restarts.
+To update without a network, copy `feral-update-<board>.tar` from the releases page onto the card's small boot partition (the one your computer can see) and boot it. The device installs it, deletes it and restarts.
 
 If a new version fails to start, the device falls back to the one that worked. See [BUILDING.md](docs/BUILDING.md) for more.
 

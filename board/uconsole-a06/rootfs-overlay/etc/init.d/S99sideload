@@ -1,8 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Install an update that was copied onto the boot partition from another
-# computer: feral-update-<board>.img.xz and feral-update-<board>.txt, both from
-# the releases page. The files are removed once installed.
+# computer: feral-update-<board>.tar from the releases page. It is removed
+# once installed.
 [ "$1" = start ] || exit 0
 . "${LIB:-/usr/lib/feral/slots.sh}"
 . "${LOGLIB:-/usr/lib/feral/log.sh}"
@@ -22,33 +22,28 @@ finish() {
     [ -z "$mounted" ] || { umount "$m" && rmdir "$m"; }
 }
 
-[ -f "$m/$name.img.xz" ] || { finish; exit 0; }
-if [ ! -f "$m/$name.txt" ]; then
-    say "Found $name.img.xz on the boot partition, but $name.txt is missing too"
-    finish
-    exit 0
-fi
+[ -f "$m/$name.tar" ] || { finish; exit 0; }
 
-new=$(slot_get "$m/$name.txt" built | tr -d '\r')
+new=$(tar -xOf "$m/$name.tar" "$name.txt" 2>/dev/null | tr -d '\r' | sed -n 's/^built=//p')
 old=$(slot_get "$RELEASE" built)
-if ! [ "$new" -gt "${old:-0}" ] 2>/dev/null; then
+# an unreadable file falls through to update, which says why
+if [ -n "$new" ] && ! [ "$new" -gt "${old:-0}" ] 2>/dev/null; then
     say "The update on the boot partition is not newer than this system, removed"
-    rm -f "$m/$name.img.xz" "$m/$name.txt" "$m/$name.ppm.gz"
+    rm -f "${m:?}/${name:?}.tar"
     finish
     exit 0
 fi
 
 say "Installing the update from the boot partition"
-if update --file "$m/$name.img.xz" --no-reboot; then
-    rm -f "$m/$name.img.xz" "$m/$name.txt" "$m/$name.ppm.gz"
+if update --file "$m/$name.tar" --no-reboot; then
+    rm -f "${m:?}/${name:?}.tar"
     finish
     say "Restarting in 5 seconds"
     sleep 5
     ${REBOOT:-reboot}
 else
     # keep it out of the way so it is not tried on every boot
-    mv "$m/$name.img.xz" "$m/$name.img.xz.failed"
-    mv "$m/$name.txt" "$m/$name.txt.failed"
+    mv "$m/$name.tar" "$m/$name.tar.failed"
     say "That update did not install. Renamed to .failed"
     finish
 fi
