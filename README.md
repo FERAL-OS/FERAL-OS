@@ -99,4 +99,14 @@ feral OS is licensed under [GPL-3.0](LICENSE). Linux kernel code, including driv
 
 feral is made with AI assistance for prototyping, UI design, debugging and sanity checking.
 
+## Legal
+
+© 2026 Z.A (TheRealZAW, https://calicosunbeam.org) and contributors. Third party components remain under their respective licences. Contributions are accepted under the same licence as the part of the project they change.
+
+feral OS™ is an unregistered trademark of this project, developed in the United Kingdom since May 2026. All rights in the name are reserved, including the right to bring a claim for passing off. Modified versions may describe themselves as a modified version of feral OS, but must not call themselves feral OS or present themselves as official. Contributing changes back to the main project is highly encouraged.
+
+Linux® is a registered trademark of Linus Torvalds. ClockworkPi and uConsole are referenced only to identify compatible hardware. All other trademarks belong to their respective owners.
+
+You are responsible for following the radio laws where you use this software. It is provided without warranty, to the extent permitted by law. See LICENSE.
+
 :3
