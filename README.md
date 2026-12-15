@@ -23,7 +23,7 @@ Early and in progress. As of 8 December 2026, feral OS boots to a login prompt o
 
 Test builds are on the [releases page](https://github.com/FERAL-OS/FERAL-OS/releases) (marked pre-release, so expect rough edges), and you can also [build it from source](docs/BUILDING.md). See [Install](#install) below.
 
-The first release, **Ferax** (0.1.1.x), targets PAW (Peripheral Access Workstation) on the ClockworkPi uConsole with the A-06 core.
+The first release, **Ferax** (0.1.0.x), targets PAW (Peripheral Access Workstation) on the ClockworkPi uConsole with the A-06 core.
 
 A [panel driver](https://github.com/FERAL-OS/uconsole-a06-cwu50-driver) for the newer CWU50 screen is built into feral OS.
 
@@ -79,11 +79,11 @@ If a new version fails to start, the device falls back to the one that worked. S
 
 ## Roadmap
 
-Subject to change. Ferax is expected in late December 2026.
+Subject to change. Ferax was released in December 2026.
 
 | Major Release | Adds |
 | --- | --- |
-| **Ferax** (0.1.1.x) | First release: PAW on the uConsole A-06 |
+| **Ferax** (0.1.0.x) | First release: PAW on the uConsole A-06 |
 | **Chowder** | Whisker support |
 | **Catnip** | STALK support |
 
