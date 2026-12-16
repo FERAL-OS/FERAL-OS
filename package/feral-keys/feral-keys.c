@@ -3,6 +3,7 @@
 // down and changes the brightness. Keyboards that are plugged in later
 // are picked up within a couple of seconds.
 // It also wakes the screen after "brightness off": any key puts the level back.
+// Holding space runs spacebar-heating until it is let go.
 //
 // usage: feral-keys            watch /dev/input
 //        feral-keys FILE...    test: read raw input events from these files
@@ -10,14 +11,18 @@
 #include <fcntl.h>
 #include <linux/input.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #define MAX_DEVS 32
 #define BITS(n) (((n) + 7) / 8)
+// how long space is held before the heating starts, long enough that typing never does it
+#define HOLD_MS 3000
 
 static int read_int(const char *path)
 {
@@ -119,6 +124,47 @@ static int wake(void)
     return 1;
 }
 
+static pid_t heater;            // 0 when not heating
+static int space_fd = -1;       // the device space is held on, -1 if it is not
+static struct timeval space_at; // when it went down
+
+static void heat_stop(void)
+{
+    if (heater > 0) {
+        kill(heater, SIGTERM);
+        waitpid(heater, NULL, 0);
+        heater = 0;
+    }
+}
+
+static void heat_start(void)
+{
+    if (heater > 0 && waitpid(heater, NULL, WNOHANG) == 0)
+        return; // already running
+    heater = fork();
+    if (heater == 0) {
+        execlp("spacebar-heating", "spacebar-heating", (char *)NULL);
+        _exit(127);
+    }
+}
+
+// value: 0 let go, 1 pressed, 2 repeating while held
+static void space(int fd, const struct input_event *ev)
+{
+    if (ev->value == 1) {
+        space_fd = fd;
+        space_at = ev->time;
+    } else if (ev->value == 0) {
+        space_fd = -1;
+        heat_stop();
+    } else if (fd == space_fd) {
+        long ms = (ev->time.tv_sec - space_at.tv_sec) * 1000 +
+                  (ev->time.tv_usec - space_at.tv_usec) / 1000;
+        if (ms >= HOLD_MS)
+            heat_start();
+    }
+}
+
 static int has_key(int fd, int code)
 {
     unsigned char keys[BITS(KEY_MAX + 1)];
@@ -144,8 +190,16 @@ static int handle(int fd)
 {
     struct input_event ev;
     ssize_t n = read(fd, &ev, sizeof ev);
-    if (n != (ssize_t)sizeof ev)
+    if (n != (ssize_t)sizeof ev) {
+        // a keyboard unplugged with space down never says it was let go
+        if (fd == space_fd) {
+            space_fd = -1;
+            heat_stop();
+        }
         return 0;
+    }
+    if (ev.type == EV_KEY && ev.code == KEY_SPACE)
+        space(fd, &ev);
     // 1 is a press, 2 is the key repeating while held
     if (ev.type == EV_KEY && ev.value >= 1) {
         if (wake())

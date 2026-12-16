@@ -1,0 +1,52 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# spacebar heating: keep every core busy to warm the device, until stopped.
+# feral-keys starts it when space is held down and stops it on release.
+# xkcd 1172, "Workflow". Version 10.17 took this away. We put it back.
+#
+# It rests at LIMIT (thousandths of a degree C) and starts again 5 degrees lower.
+SYS=${SYS:-/sys}
+LIMIT=${LIMIT:-70000}
+burners=
+
+hottest() {
+    max=
+    for f in "$SYS"/class/thermal/thermal_zone*/temp; do
+        read -r t 2>/dev/null < "$f" || continue
+        [ -z "$max" ] || [ "$t" -gt "$max" ] && max=$t
+    done
+    echo "$max"
+}
+
+cool() {
+    # shellcheck disable=SC2086
+    [ -n "$burners" ] && kill $burners 2>/dev/null
+    burners=
+}
+
+heat() {
+    [ -n "$burners" ] && return
+    for _ in $(seq "$(grep -c ^processor /proc/cpuinfo)"); do
+        ( trap - EXIT INT TERM; while :; do :; done ) &
+        burners="$burners $!"
+    done
+}
+
+trap cool EXIT
+trap 'exit 0' INT TERM
+
+parent=$PPID
+# also stop if whatever started this has gone, so it can never heat forever
+while kill -0 "$parent" 2>/dev/null; do
+    t=$(hottest)
+    # no temperature reading means no heating
+    [ -n "$t" ] || exit 1
+    if [ "$t" -ge "$LIMIT" ]; then
+        cool
+    elif [ "$t" -lt $((LIMIT - 5000)) ]; then
+        heat
+    fi
+    # wait, so that being stopped takes effect at once
+    sleep 1 &
+    wait $!
+done
