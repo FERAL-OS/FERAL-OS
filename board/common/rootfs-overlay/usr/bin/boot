@@ -8,14 +8,16 @@
 #        boot sound list       the chimes there are
 #        boot sound add FILE [NAME]   add your own, a .wav file (NAME is optional)
 #        boot sound remove NAME       remove one of yours
+#        boot sound volume [0-100]    show or set the level (0 is silent), then play it
 # Your own chimes live in /etc/feral/sounds and are kept across updates. You can also put
 # .wav files in a folder called sounds on the card's boot partition, the one a PC can read,
 # and they are added at the next boot. A chime of yours with a built-in one's name wins.
-# The choice is kept across reboots and updates. The level is BOOT_SOUND_VOL in
-# /usr/lib/feral/board.conf (0 to 100, and 0 is silent). At boot the chime plays in the
+# The choice and the level are kept across reboots and updates. The level starts at
+# BOOT_SOUND_VOL in /usr/lib/feral/board.conf. At boot the chime plays in the
 # background, so a missing or broken speaker never holds the boot up.
 # Boot used to be silent. Now it announces itself, politely.
 SAVE=${SAVE:-/etc/feral-bootsound}
+VOLSAVE=${VOLSAVE:-/etc/feral-bootsound-volume}
 DIR=${DIR:-/usr/share/feral/sounds}
 UDIR=${UDIR:-/etc/feral/sounds}
 MAXBYTES=5242880
@@ -24,9 +26,12 @@ FALLBACK=xp
 usage() { sed -n 's/^# \(usage\|       \)/\1/p' "$0"; }
 
 BOOT_SOUND=$FALLBACK
-BOOT_SOUND_VOL=70
+BOOT_SOUND_VOL=35
 # shellcheck disable=SC1090
 [ -f "$CONF" ] && . "$CONF"
+# the level you set with boot sound volume wins over the board's default
+v=$(cat "$VOLSAVE" 2>/dev/null)
+case $v in ''|*[!0-9]*) ;; *) BOOT_SOUND_VOL=$v ;; esac
 [ -f /usr/lib/feral/log.sh ] && . /usr/lib/feral/log.sh
 command -v note >/dev/null 2>&1 || note() { :; }
 
@@ -45,16 +50,17 @@ card() {
     echo "${n:-0}"
 }
 
-# The codec starts with its output mixer off and its volume at nothing, and nothing
-# saves the mixer between boots, so switch the path on every time. A control that
-# a board does not have is skipped without a word.
+# The codec's output is off and its volume is at nothing at start, and nothing saves the
+# mixer between boots, so set the path every time. The same-side DAC to mixer link is always
+# connected, so only the speaker switch and the volumes are needed. A control that is missing
+# or refuses is noted in boot.log, so a wrong name is never silent.
 route() {
     c=$1
-    am() { amixer -q -c "$c" cset "$@" >/dev/null 2>&1; }
+    am() {
+        amixer -q -c "$c" cset "$@" >/dev/null 2>&1 || note "boot sound: could not set $1"
+    }
     am "name='Speaker Switch'" on
-    am "name='Left Mixer Left Playback Switch'" on
-    am "name='Right Mixer Right Playback Switch'" on
-    am "name='PCM Playback Volume'" 100%
+    am "name='PCM Volume'" 100%
     am "name='Output 1 Playback Volume'" "$BOOT_SOUND_VOL%"
     am "name='Output 2 Playback Volume'" "$BOOT_SOUND_VOL%"
 }
@@ -102,7 +108,7 @@ add() {
     name=${2:-$(nameof "$f")}
     case $name in
         ''|*[!a-z0-9_-]*) echo "A name is lower case letters, digits, - and _ only. Try: boot sound add $f NAME"; return 1 ;;
-        on|off|test|list|show|add|remove|play|help) echo "$name is a command word, pick another name"; return 1 ;;
+        on|off|test|list|show|add|remove|play|help|volume) echo "$name is a command word, pick another name"; return 1 ;;
     esac
     [ "$(dd if="$f" bs=1 count=4 2>/dev/null)" = RIFF ] && [ "$(dd if="$f" bs=1 skip=8 count=4 2>/dev/null)" = WAVE ] ||
         { echo "$f is not a .wav file (mp3 and ogg are not supported, convert it first)"; return 1; }
@@ -121,7 +127,7 @@ sound() {
             if [ "$n" = off ]; then
                 echo "Boot sound is off. Pick one with: boot sound NAME (boot sound list shows them)"
             elif find_wav "$n" >/dev/null; then
-                echo "Boot sound: $n, level $BOOT_SOUND_VOL (BOOT_SOUND_VOL in board.conf)"
+                echo "Boot sound: $n, level $BOOT_SOUND_VOL of 100 (boot sound volume N changes it)"
                 echo "Others: $(names | grep -vx "$n" | tr '\n' ' ')"
             else
                 echo "Boot sound: $n is gone, so $FALLBACK plays. Pick one with: boot sound NAME"
@@ -143,6 +149,14 @@ sound() {
                 printf '%s %-8s %s\n' "$mark" "$name" "yours"
             done
             echo "(* is the one picked)" ;;
+        volume)
+            if [ -z "$2" ]; then echo "Level $BOOT_SOUND_VOL of 100"; exit 0; fi
+            case $2 in ''|*[!0-9]*) usage; exit 1 ;; esac
+            [ "$2" -le 100 ] || { echo "The level is 0 to 100"; exit 1; }
+            echo "$2" > "$VOLSAVE" || exit 1
+            BOOT_SOUND_VOL=$2
+            echo "Level $2 of 100"
+            play "$(current)" ;;
         add) shift; add "$@" ;;
         remove)
             [ -n "$2" ] || { usage; exit 1; }
