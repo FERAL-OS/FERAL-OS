@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Play the startup chime, if it is on (the boot command picks it, or turns it off).
+# It plays in the background and never holds the boot up.
+case "$1" in
+    start)
+        command -v boot >/dev/null || exit 0
+        boot sound play >/dev/null 2>&1 &
+        ;;
+    stop) ;;
+    *) echo "usage: $0 {start|stop}"; exit 1 ;;
+esac
+exit 0

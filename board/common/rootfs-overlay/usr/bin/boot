@@ -1,0 +1,170 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# How feral OS starts up. For now that means the startup chime.
+# usage: boot sound            show which chime is picked
+#        boot sound NAME       pick a chime and play it (names: boot sound list)
+#        boot sound on | off   the default chime, or none
+#        boot sound test       play the picked chime now
+#        boot sound list       the chimes there are
+#        boot sound add FILE [NAME]   add your own, a .wav file (NAME is optional)
+#        boot sound remove NAME       remove one of yours
+# Your own chimes live in /etc/feral/sounds and are kept across updates. You can also put
+# .wav files in a folder called sounds on the card's boot partition, the one a PC can read,
+# and they are added at the next boot. A chime of yours with a built-in one's name wins.
+# The choice is kept across reboots and updates. The level is BOOT_SOUND_VOL in
+# /usr/lib/feral/board.conf (0 to 100, and 0 is silent). At boot the chime plays in the
+# background, so a missing or broken speaker never holds the boot up.
+# Boot used to be silent. Now it announces itself, politely.
+SAVE=${SAVE:-/etc/feral-bootsound}
+DIR=${DIR:-/usr/share/feral/sounds}
+UDIR=${UDIR:-/etc/feral/sounds}
+MAXBYTES=5242880
+CONF=${CONF:-/usr/lib/feral/board.conf}
+FALLBACK=xp
+usage() { sed -n 's/^# \(usage\|       \)/\1/p' "$0"; }
+
+BOOT_SOUND=$FALLBACK
+BOOT_SOUND_VOL=70
+# shellcheck disable=SC1090
+[ -f "$CONF" ] && . "$CONF"
+[ -f /usr/lib/feral/log.sh ] && . /usr/lib/feral/log.sh
+command -v note >/dev/null 2>&1 || note() { :; }
+
+# the chime you picked, else the board's default; "on" from an older build means the default
+current() {
+    s=$(cat "$SAVE" 2>/dev/null)
+    case $s in
+        ''|on) echo "$BOOT_SOUND" ;;
+        *) echo "$s" ;;
+    esac
+}
+
+# the sound card on the uConsole is the ES8388 codec; HDMI audio is another card
+card() {
+    n=$(grep -i es8388 /proc/asound/cards 2>/dev/null | head -n 1 | { read -r c _; echo "$c"; })
+    echo "${n:-0}"
+}
+
+# The codec starts with its output mixer off and its volume at nothing, and nothing
+# saves the mixer between boots, so switch the path on every time. A control that
+# a board does not have is skipped without a word.
+route() {
+    c=$1
+    am() { amixer -q -c "$c" cset "$@" >/dev/null 2>&1; }
+    am "name='Speaker Switch'" on
+    am "name='Left Mixer Left Playback Switch'" on
+    am "name='Right Mixer Right Playback Switch'" on
+    am "name='PCM Playback Volume'" 100%
+    am "name='Output 1 Playback Volume'" "$BOOT_SOUND_VOL%"
+    am "name='Output 2 Playback Volume'" "$BOOT_SOUND_VOL%"
+}
+
+# where the chime called $1 is: yours first, then the built-in ones
+find_wav() {
+    if [ -f "$UDIR/$1.wav" ]; then echo "$UDIR/$1.wav"
+    elif [ -f "$DIR/$1.wav" ]; then echo "$DIR/$1.wav"
+    else return 1
+    fi
+}
+
+# a name for a file: lower case letters, digits, - and _
+nameof() {
+    n=${1##*/}
+    printf '%s' "${n%.*}" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9_-]/-/g; s/^-*//; s/-*$//'
+}
+
+# play the chime called $1
+play() {
+    name=$1
+    [ "$name" = off ] && return 0
+    # not a number, or 0: silent on purpose
+    [ "$BOOT_SOUND_VOL" -gt 0 ] 2>/dev/null || return 0
+    # a chime that was removed: use the default rather than nothing
+    wav=$(find_wav "$name") || wav=$(find_wav "$FALLBACK") ||
+        { echo "No chime files in $DIR"; note "boot sound: no chime files"; return 1; }
+    [ -d /dev/snd ] || { echo "No sound card found"; note "boot sound: no sound card"; return 1; }
+    command -v aplay >/dev/null 2>&1 || { echo "aplay is not installed"; return 1; }
+    c=$(card)
+    route "$c"
+    aplay -q -D "plughw:$c,0" "$wav" || { note "boot sound: aplay failed on card $c"; return 1; }
+}
+
+names() {
+    for f in "$UDIR"/*.wav "$DIR"/*.wav; do
+        [ -f "$f" ] && { f=${f##*/}; echo "${f%.wav}"; }
+    done | sort -u
+}
+
+# add a chime: add FILE [NAME]
+add() {
+    f=$1
+    [ -f "$f" ] || { echo "No file called $f"; return 1; }
+    name=${2:-$(nameof "$f")}
+    case $name in
+        ''|*[!a-z0-9_-]*) echo "A name is lower case letters, digits, - and _ only. Try: boot sound add $f NAME"; return 1 ;;
+        on|off|test|list|show|add|remove|play|help) echo "$name is a command word, pick another name"; return 1 ;;
+    esac
+    [ "$(dd if="$f" bs=1 count=4 2>/dev/null)" = RIFF ] && [ "$(dd if="$f" bs=1 skip=8 count=4 2>/dev/null)" = WAVE ] ||
+        { echo "$f is not a .wav file (mp3 and ogg are not supported, convert it first)"; return 1; }
+    size=$(wc -c < "$f")
+    [ "$size" -le "$MAXBYTES" ] || { echo "$f is too big, the limit is $((MAXBYTES / 1048576)) MB"; return 1; }
+    mkdir -p "$UDIR" && cp "$f" "$UDIR/$name.wav.new" && mv "$UDIR/$name.wav.new" "$UDIR/$name.wav" ||
+        { rm -f "$UDIR/$name.wav.new"; echo "Could not write to $UDIR"; return 1; }
+    note "boot sound: added $name"
+    echo "Added $name. Pick it with: boot sound $name"
+}
+
+sound() {
+    case ${1:-show} in
+        show)
+            n=$(current)
+            if [ "$n" = off ]; then
+                echo "Boot sound is off. Pick one with: boot sound NAME (boot sound list shows them)"
+            elif find_wav "$n" >/dev/null; then
+                echo "Boot sound: $n, level $BOOT_SOUND_VOL (BOOT_SOUND_VOL in board.conf)"
+                echo "Others: $(names | grep -vx "$n" | tr '\n' ' ')"
+            else
+                echo "Boot sound: $n is gone, so $FALLBACK plays. Pick one with: boot sound NAME"
+                echo "These are: $(names | tr '\n' ' ')"
+            fi ;;
+        list)
+            n=$(current)
+            while IFS="$(printf '\t')" read -r name about; do
+                [ -f "$DIR/$name.wav" ] || continue
+                mark=" "; [ "$name" = "$n" ] && mark='*'
+                [ -f "$UDIR/$name.wav" ] && about="yours, replaces the built-in one"
+                printf '%s %-8s %s\n' "$mark" "$name" "$about"
+            done < "$DIR/index"
+            for f in "$UDIR"/*.wav; do
+                [ -f "$f" ] || continue
+                name=${f##*/}; name=${name%.wav}
+                grep -q "^$name	" "$DIR/index" && continue
+                mark=" "; [ "$name" = "$n" ] && mark='*'
+                printf '%s %-8s %s\n' "$mark" "$name" "yours"
+            done
+            echo "(* is the one picked)" ;;
+        add) shift; add "$@" ;;
+        remove)
+            [ -n "$2" ] || { usage; exit 1; }
+            [ -f "$UDIR/$2.wav" ] || { echo "$2 is not one of yours, so it is not removed"; exit 1; }
+            rm -f "$UDIR/$2.wav" && echo "Removed $2" ;;
+        off) echo off > "$SAVE" || exit 1; echo "Boot sound off" ;;
+        on) pick=$BOOT_SOUND; [ "$pick" = off ] && pick=$FALLBACK
+            echo "$pick" > "$SAVE" || exit 1
+            echo "Boot sound: $pick" ;;
+        test) play "$(current)" ;;
+        play) play "$(current)" ;;
+        *[!a-z0-9_-]*) usage; exit 1 ;;
+        *)
+            find_wav "$1" >/dev/null || { echo "No chime called $1. These are: $(names | tr '\n' ' ')"; exit 1; }
+            echo "$1" > "$SAVE" || exit 1
+            echo "Boot sound: $1"
+            play "$1" ;;
+    esac
+}
+
+case ${1:-help} in
+    sound) shift; sound "$@" ;;
+    help|-h|--help) usage ;;
+    *) usage; exit 1 ;;
+esac

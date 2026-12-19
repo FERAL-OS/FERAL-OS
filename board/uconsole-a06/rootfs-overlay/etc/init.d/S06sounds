@@ -1,0 +1,33 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Add startup chimes that were copied onto the boot partition from another computer:
+# .wav files in a folder called sounds. Each one is added the way "boot sound add" does
+# it, then removed from the card. One that cannot be added stays, and the reason is in
+# boot.log. It runs before the chime, so a new one can be picked straight away.
+[ "$1" = start ] || exit 0
+. "${LIB:-/usr/lib/feral/slots.sh}"
+. "${LOGLIB:-/usr/lib/feral/log.sh}"
+
+m=${BOOTDIR:-}
+if [ -z "$m" ]; then
+    m=$(mktemp -d) || exit 0
+    mount -t vfat "$(feral_disk)3" "$m" || { rmdir "$m"; exit 0; }
+    mounted=1
+fi
+finish() {
+    sync
+    [ -z "$mounted" ] || { umount "$m" && rmdir "$m"; }
+}
+
+[ -d "$m/sounds" ] || { finish; exit 0; }
+for f in "$m"/sounds/*.[Ww][Aa][Vv]; do
+    [ -f "$f" ] || continue
+    if out=$(boot sound add "$f" 2>&1); then
+        say "Added the startup chime ${f##*/} from the boot partition"
+        rm -f "$f"
+    else
+        note "boot sound: could not add ${f##*/}: $out"
+    fi
+done
+finish
+exit 0

@@ -88,6 +88,13 @@ checks the board, that it is newer and the SHA-256 sum, installs it with
 `update --file`, removes the file and restarts. A file that fails is renamed
 to `.failed` so it is not tried every boot.
 
+Startup chimes work the same way. Every `.wav` in a `sounds` folder on the boot
+partition is added early in boot by `S06sounds` (the way `boot sound add` does it, into
+`/etc/feral/sounds`, which is kept across updates) and removed from the card. One that
+cannot be added is left alone and the reason is in `boot.log`. The built-in chimes are
+made by `board/common/sounds/make-chime.py` into `usr/share/feral/sounds`; to add one,
+add a preset to that script and run it from the repo root.
+
 PAW checks for releases once a day when WiFi is set up. `update on boot` also
 checks while booting, and `update off` stops all checking.
 Updates are checked against a SHA-256 sum but are not signed yet.
