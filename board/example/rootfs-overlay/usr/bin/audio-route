@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Set up this board's sound codec so that sound comes out of the speaker.
+# usage: audio-route CARD LEVEL     (LEVEL is 0 to 100)
+# boot runs this before the startup chime, and every time, because nothing saves the
+# mixer between boots. Which controls exist depends on the codec: list them on the device
+# with  amixer -c CARD contents  and put the ones that switch the speaker on and set the
+# volume below. A control that is missing is reported, so a wrong name is never silent.
+# A board whose codec needs nothing does not need this file. The uConsole A06's sets the
+# ES8388's speaker switch, PCM volume and two output volumes.
+c=$1
+level=$2
+[ -n "$c" ] && [ -n "$level" ] || { echo "usage: audio-route CARD LEVEL"; exit 1; }
+bad=0
+am() {
+    amixer -q -c "$c" cset "$@" >/dev/null 2>&1 || { echo "audio-route: could not set $1" >&2; bad=1; }
+}
+am "name='CHANGEME speaker switch'" on
+am "name='CHANGEME master volume'" 100%
+am "name='CHANGEME output volume'" "$level%"
+exit $bad

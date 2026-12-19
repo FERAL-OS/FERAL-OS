@@ -1,0 +1,7 @@
+# Fill in your network, then rename this file to wpa_supplicant.conf
+# feral OS moves it off this partition the next time it boots.
+country=GB
+network={
+    ssid="your network name"
+    psk="your password"
+}

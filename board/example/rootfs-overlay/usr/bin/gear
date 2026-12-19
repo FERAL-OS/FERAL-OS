@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Power gears for this chip. Specific to the hardware; leave it out if there is nothing to switch.
+# This is an empty placeholder. The same file in uconsole-a06 is the working version.
+exit 0

@@ -27,6 +27,9 @@ usage() { sed -n 's/^# \(usage\|       \)/\1/p' "$0"; }
 
 BOOT_SOUND=$FALLBACK
 BOOT_SOUND_VOL=35
+# a word in /proc/asound/cards that picks the board's sound card, so that for
+# example HDMI audio is not chosen; without one the first card is used
+SOUND_CARD_MATCH=
 # shellcheck disable=SC1090
 [ -f "$CONF" ] && . "$CONF"
 # the level you set with boot sound volume wins over the board's default
@@ -44,25 +47,21 @@ current() {
     esac
 }
 
-# the sound card on the uConsole is the ES8388 codec; HDMI audio is another card
+# the board's sound card (SOUND_CARD_MATCH in board.conf); HDMI audio is another card
 card() {
-    n=$(grep -i es8388 /proc/asound/cards 2>/dev/null | head -n 1 | { read -r c _; echo "$c"; })
+    n=
+    [ -n "$SOUND_CARD_MATCH" ] &&
+        n=$(grep -i -- "$SOUND_CARD_MATCH" /proc/asound/cards 2>/dev/null | head -n 1 | { read -r c _; echo "$c"; })
     echo "${n:-0}"
 }
 
-# The codec's output is off and its volume is at nothing at start, and nothing saves the
-# mixer between boots, so set the path every time. The same-side DAC to mixer link is always
-# connected, so only the speaker switch and the volumes are needed. A control that is missing
-# or refuses is noted in boot.log, so a wrong name is never silent.
+# The mixer is the board's business: which controls exist and what they are called
+# depends on the codec. A board that needs its mixer set up has an audio-route command,
+# which is run with the card and the level, 0 to 100, every time because nothing saves
+# the mixer between boots. A board without one is played to as it is.
 route() {
-    c=$1
-    am() {
-        amixer -q -c "$c" cset "$@" >/dev/null 2>&1 || note "boot sound: could not set $1"
-    }
-    am "name='Speaker Switch'" on
-    am "name='PCM Volume'" 100%
-    am "name='Output 1 Playback Volume'" "$BOOT_SOUND_VOL%"
-    am "name='Output 2 Playback Volume'" "$BOOT_SOUND_VOL%"
+    command -v audio-route >/dev/null 2>&1 || return 0
+    audio-route "$1" "$BOOT_SOUND_VOL" || note "boot sound: audio-route failed on card $1"
 }
 
 # where the chime called $1 is: yours first, then the built-in ones
@@ -92,7 +91,10 @@ play() {
     command -v aplay >/dev/null 2>&1 || { echo "aplay is not installed"; return 1; }
     c=$(card)
     route "$c"
-    aplay -q -D "plughw:$c,0" "$wav" || { note "boot sound: aplay failed on card $c"; return 1; }
+    # the default device carries the speaker equalizer where there is one; if it
+    # cannot open (say the equalizer plugin is missing), play straight to the card
+    aplay -q -D default "$wav" 2>/dev/null ||
+        aplay -q -D "plughw:$c,0" "$wav" || { note "boot sound: aplay failed on card $c"; return 1; }
 }
 
 names() {

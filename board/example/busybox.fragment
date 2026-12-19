@@ -1,0 +1,2 @@
+# Extra BusyBox applets, as CONFIG_NAME=y. The uConsole A06 adds CONFIG_NTPD=y,
+# which sets the clock over the network and is needed to check HTTPS certificates.

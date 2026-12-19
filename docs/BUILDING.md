@@ -129,6 +129,16 @@ The first target kernel is Linux 6.6 LTS. The planned upgrade target is 6.18
 `BR2_LINUX_KERNEL_LATEST_6_18=y` in `configs/feral_uconsole_a06_defconfig`,
 verify patch applicability, and test.
 
+## Adding a board
+
+`board/example` is an empty copy of everything a board folder holds, with a note in
+each file on what goes there and what the uConsole A06 puts in its own. Nothing in
+it is built. Copy it to `board/NAME`, write `configs/feral_NAME_defconfig` from the
+`defconfig.example` inside, and fill it in. What a board leaves out of its
+`board.conf` (battery numbers, startup chime, sound card, speaker equalizer) it
+simply goes without. `board/common` is shared by every board, so it must not name
+a chip, a codec or a card.
+
 ## Patches
 
 Kernel patches in `board/uconsole-a06/patches/linux/` are applied by Buildroot

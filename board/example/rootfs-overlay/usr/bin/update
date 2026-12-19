@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Update feral OS from GitHub into the slot that is not running. Copy the a06 one; the partition numbers come from genimage.cfg.
+# This is an empty placeholder; the same file in uconsole-a06 is the working version.
+exit 0

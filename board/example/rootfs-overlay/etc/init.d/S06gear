@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Set the starting power gear. Specific to the chip: write one if the board has a gear command, otherwise leave it out.
+# This is an empty placeholder. The same file in uconsole-a06 is the working version;
+# most of these are the same on every board and could move to board/common.
+exit 0

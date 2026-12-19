@@ -1,0 +1,4 @@
+# U-Boot options this board needs, as CONFIG_NAME=y. The boot script records
+# update attempts on the FAT partition, so keep these two:
+CONFIG_FAT_WRITE=y
+CONFIG_CMD_FAT=y

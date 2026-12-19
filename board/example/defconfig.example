@@ -1,0 +1,43 @@
+# Buildroot settings for a new board. Copy to configs/feral_NAME_defconfig, replace NAME and
+# every CHANGEME, and delete this comment. Keep it in the style of feral_uconsole_a06_defconfig:
+# every BR2_ line must load, because the checks fail on an option Buildroot silently dropped.
+
+# CPU and toolchain
+BR2_aarch64=y
+BR2_CPU_CHANGEME=y
+BR2_TOOLCHAIN_EXTERNAL=y
+BR2_TOOLCHAIN_EXTERNAL_BOOTLIN=y
+BR2_TOOLCHAIN_EXTERNAL_BOOTLIN_CHANGEME=y
+BR2_TARGET_GENERIC_HOSTNAME="paw"
+BR2_TARGET_GENERIC_ISSUE="feral OS"
+
+# This board's files, added to the shared ones (common first, then yours)
+BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_FERAL_PATH)/board/common/rootfs-overlay $(BR2_EXTERNAL_FERAL_PATH)/board/NAME/rootfs-overlay"
+BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_FERAL_PATH)/board/NAME/patches"
+BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_FERAL_PATH)/board/NAME/post-build.sh"
+BR2_ROOTFS_POST_IMAGE_SCRIPT="support/scripts/genimage.sh $(BR2_EXTERNAL_FERAL_PATH)/board/NAME/post-image.sh"
+BR2_ROOTFS_POST_SCRIPT_ARGS="-c $(BR2_EXTERNAL_FERAL_PATH)/board/NAME/genimage.cfg"
+
+# Kernel
+BR2_LINUX_KERNEL=y
+BR2_LINUX_KERNEL_LATEST_6_6=y
+BR2_LINUX_KERNEL_USE_ARCH_DEFAULT_CONFIG=y
+BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_FERAL_PATH)/board/NAME/linux.fragment"
+BR2_LINUX_KERNEL_DTS_SUPPORT=y
+BR2_LINUX_KERNEL_INTREE_DTS_NAME="CHANGEME/board-name"
+
+# Root filesystem
+BR2_TARGET_ROOTFS_EXT2=y
+BR2_TARGET_ROOTFS_EXT2_4=y
+BR2_TARGET_ROOTFS_EXT2_SIZE="512M"
+
+# Bootloader (the a06 defconfig shows the full U-Boot and trusted firmware settings)
+BR2_TARGET_UBOOT=y
+BR2_TARGET_UBOOT_BOARD_DEFCONFIG="CHANGEME"
+
+# Startup chime and sound: aplay and amixer, plus a codec driver in linux.fragment
+BR2_PACKAGE_ALSA_UTILS=y
+BR2_PACKAGE_ALSA_UTILS_AMIXER=y
+BR2_PACKAGE_ALSA_UTILS_APLAY=y
+# Speaker equalizer: also needs SPEAKER_EQ_CARD in board.conf and an asound.conf
+BR2_PACKAGE_CAPS=y

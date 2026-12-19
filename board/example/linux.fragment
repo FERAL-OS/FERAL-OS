@@ -1,0 +1,23 @@
+# Kernel options this board needs on top of the default configuration, one per line.
+# Every CONFIG_..._CHANGEME is a placeholder for the option that this device needs. The
+# uConsole A06's fragment has about fifty lines and is the worked example.
+
+# Ethernet
+CONFIG_ETHERNET_DRIVER_CHANGEME=y
+
+# Display and backlight
+CONFIG_DRM=y
+CONFIG_DISPLAY_DRIVER_CHANGEME=y
+CONFIG_PANEL_DRIVER_CHANGEME=y
+CONFIG_BACKLIGHT_CLASS_DEVICE=y
+
+# Framebuffer console (boot output without a serial cable)
+CONFIG_FRAMEBUFFER_CONSOLE=y
+
+# Sound: the sound core, the codec and the I2S controller
+CONFIG_SOUND=y
+CONFIG_SND=y
+CONFIG_SND_SOC=y
+CONFIG_SND_SIMPLE_CARD=y
+CONFIG_SND_SOC_I2S_CONTROLLER_CHANGEME=y
+CONFIG_SND_SOC_CODEC_CHANGEME=y

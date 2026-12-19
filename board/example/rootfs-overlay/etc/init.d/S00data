@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Keep changes to /etc, and all of /root, on the data partition (an overlay). Copy the a06 one; it needs the partition numbers from genimage.cfg.
+# This is an empty placeholder. The same file in uconsole-a06 is the working version;
+# most of these are the same on every board and could move to board/common.
+exit 0

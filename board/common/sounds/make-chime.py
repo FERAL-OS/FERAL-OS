@@ -10,7 +10,7 @@ Needs numpy and scipy; run from the repo root. With no arguments it writes every
 as NAME.wav in board/common/rootfs-overlay/usr/share/feral/sounds/, with an index file
 of names and descriptions that the boot command reads. The boot command picks between
 them (boot sound NAME). The sounds are made from nothing but sine waves and a synthetic
-room, so there is no recording behind them and nothing to license. Any 48 kHz, 16 bit
+room, so there is no recording behind them and nothing to license. Any 44.1 kHz, 16 bit
 stereo wav dropped in that folder is a chime too. To make your own, add a preset.
 
 A preset is: the bells (start in seconds, Hz, pan from -1 left to +1 right), the pad
@@ -24,7 +24,9 @@ import wave
 import numpy as np
 from scipy.signal import fftconvolve
 
-RATE = 48000
+# 44.1 kHz because the codec clock only runs in that family (see the device tree), so
+# nothing has to be resampled on the way to the speaker
+RATE = 44100
 OUTDIR = "board/common/rootfs-overlay/usr/share/feral/sounds"
 PEAK = 0.60          # of full scale; the speaker is small and a clipped chime is a rude one
 
