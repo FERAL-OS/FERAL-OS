@@ -112,6 +112,12 @@ video_play() {
         note "boot video: could not play $1"
 }
 
+# decode the sound of $f and hand it to aplay, which plays it on the ALSA device $1
+pcm_out() {
+    ffmpeg -nostdin -loglevel error -i "$f" -vn -map 0:a:0 -ar 44100 -ac 2 -f s16le - 2>/dev/null |
+        aplay -q -t raw -f S16_LE -r 44100 -c 2 -D "$1" 2>/dev/null
+}
+
 # the sound alone
 sound_play() {
     f=$1
@@ -125,7 +131,13 @@ sound_play() {
     route "$c"
     # 44.1 kHz because the codec clock only runs in that family. The default device carries the
     # speaker equalizer where there is one; if it cannot open (say the equalizer plugin is
-    # missing), play straight to the card.
+    # missing), play straight to the card. aplay does the playing because ffmpeg's own ALSA
+    # output asks the card for tiny 16 frame periods, which sounds like a revving engine on the PAW.
+    if command -v aplay >/dev/null 2>&1; then
+        pcm_out default || pcm_out "plughw:$c,0" ||
+            { note "boot video: could not play the sound on card $c"; return 1; }
+        return 0
+    fi
     ffmpeg -nostdin -loglevel error -i "$f" -vn -map 0:a:0 -ar 44100 -ac 2 -f alsa default 2>/dev/null ||
         ffmpeg -nostdin -loglevel error -i "$f" -vn -map 0:a:0 -ar 44100 -ac 2 -f alsa "plughw:$c,0" ||
         { note "boot video: could not play the sound on card $c"; return 1; }

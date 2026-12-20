@@ -14,8 +14,21 @@ bad=0
 am() {
     amixer -q -c "$c" cset "$@" >/dev/null 2>&1 || { echo "audio-route: could not set $1" >&2; bad=1; }
 }
+# The volume is set on the digital side (PCM Volume, 0.5 dB steps, 192 is full) and the codec's two
+# output volumes stay at 36%. Tested on the PAW: with the outputs lower the speaker hissed even in
+# silence, and with the outputs at 36% and full digital level the speaker amplifier was overdriven
+# and popped. Level 35 is 13 dB down, which is clean; each point of level is 0.2 dB.
+case $level in
+    ''|*[!0-9]*) level=0 ;;
+esac
+[ "$level" -le 100 ] || level=100
+if [ "$level" -eq 0 ]; then
+    pcm=0
+else
+    pcm=$((192 - (100 - level) * 2 / 5))
+fi
 am "name='Speaker Switch'" on
-am "name='PCM Volume'" 100%
-am "name='Output 1 Playback Volume'" "$level%"
-am "name='Output 2 Playback Volume'" "$level%"
+am "name='Output 1 Playback Volume'" 36%
+am "name='Output 2 Playback Volume'" 36%
+am "name='PCM Volume'" "$pcm,$pcm"
 exit $bad

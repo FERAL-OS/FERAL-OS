@@ -85,6 +85,8 @@ BR2_PACKAGE_FERAL_SPLASH=y
 # plays the startup video, any .mp4, with its sound (boot video); ffprobe checks what is added
 BR2_PACKAGE_FFMPEG=y
 BR2_PACKAGE_FFMPEG_FFPROBE=y
+# swscale scales the picture and converts it to the screen's format; without it the startup video cannot play
+BR2_PACKAGE_FFMPEG_SWSCALE=y
 BR2_PACKAGE_FERAL_KEYS=y
 # the sound of the startup video (ffmpeg plays it through ALSA), aplay, and the mixer (amixer, alsamixer)
 BR2_PACKAGE_ALSA_UTILS=y
