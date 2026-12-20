@@ -37,6 +37,6 @@ s=$here/sounds
 echo "render-video: rendering the startup videos for ${version:-no version}"
 "$py" "$s/make-video.py" --out "$out/classic-ribbon.mp4" &&
 "$py" "$s/make-crt.py" --out "$out/classic-crt.mp4" &&
-"$py" "$s/make-andromeda.py" --version "$version" --out "$out/andromeda.mp4" &&
+"$py" "$s/make-galaxy.py" --version "$version" --out "$out/galaxy.mp4" &&
 "$py" "$s/make-sunbeam.py" --version "$version" --out "$out/sunbeam.mp4" || { echo "render-video: rendering failed" >&2; exit 1; }
 chmod 0644 "$out"/*.mp4

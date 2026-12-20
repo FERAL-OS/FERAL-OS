@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shared helpers for the andromeda and sunbeam startup videos.
+"""Shared helpers for the galaxy and sunbeam startup videos.
 
 Needs numpy, Pillow and ffmpeg (and DejaVu Sans Mono for the small text).
 """

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Make the "sunbeam" startup video: a dark room, a beam of sunlight slides in as a cloud
-passes, dust drifts through it, and the feralOS word appears on the dark side.
+"""Make the "sunbeam" startup video: a dark room, with a beam of sunlight sliding in as a cloud
+passes and dust drifting through it. The feralOS word appears on the dark side with the
+version under it. Inspired by the PS3 startup.
 
 usage: make-sunbeam.py [--version "0.1.1.1 Ferax"] [--out FILE.mp4]
        make-sunbeam.py --still T OUT.png [--version TEXT]    one frame, T seconds in
 
-The version is the first line of the VERSION file; without one there is no line under the word.
+The version is the first line of the VERSION file. Without one, nothing is shown under the word.
 
 Needs numpy, Pillow, ffmpeg and DejaVu Sans Mono. Run it from anywhere.
 """

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Make the "crt" startup video: a power-on self test.
+"""Make the "classic-crt" startup video: a power-on self test.
 
 usage: make-crt.py [--out FILE.mp4]      make the "classic-crt" video
        make-crt.py --still T OUT.png    one frame, T seconds in, to look at
@@ -8,14 +8,12 @@ usage: make-crt.py [--out FILE.mp4]      make the "classic-crt" video
 Needs numpy, scipy, Pillow, ffmpeg and DejaVu Sans Mono; run it from anywhere.
 board/common/render-video.sh runs it at build time.
 
-A screen switches on (a line of light that opens out), a boot log types itself in orange with
-clicks and beeps, a bar fills, then a bright scan line wipes down the screen, glitching, and
-leaves the boot logo behind. The picture wobbles and flickers as if a tube is warming up,
-and that settles away until it is exactly the logo. The first frame is black and the last
-is the logo, like every video here. Nothing is shared with the other video except the logo
-itself: the pictures are drawn here, and the sound is synthesised here (clicks, beeps, a
-sweep and a small chiptune jingle), with none of make-chime.py. No recording, and no font in
-the image (the font is only used here, to draw the pictures).
+A screen switches on from a line of light. A boot log types itself out in orange with clicks and
+beeps, and a bar fills. Then a bright scan line wipes down the screen, glitching, and leaves the
+logo behind. The picture wobbles and flickers like a tube warming up, and that dies away until
+it is exactly the logo. The first frame is black and the last is the logo, like every video here.
+It shares nothing with the ribbon video except the logo. The sound is all made in this script
+(clicks, beeps, a sweep and the jingle in square waves), none of it from make-chime.py.
 """
 import os
 import subprocess

@@ -9,13 +9,14 @@ usage: make-video.py [--out FILE.mp4]   make the "classic-ribbon" video (an .mp4
 Needs numpy, scipy, Pillow and ffmpeg; run it from anywhere. board/common/render-video.sh
 runs it at build time.
 
-The video is the logo picture (board/common/logo-parts/feral-logo.png) with ribbons of light streaming in,
-twisting and gathering into a line through the word "feralOS", whose seven letters then light
-up one after another as each note of the chime sounds, a soft sweep of light, and the cat's
-tail swishing. It settles back to exactly the logo. The first and last frame are the logo
-itself, so nothing jumps when it takes over from the picture the kernel drew. The chime
-(from make-chime.py, nothing but sine waves) is its sound track. It is an ordinary 1280x720
-H.264 and AAC .mp4, the same as any file you could drop in yourself (see "boot video add").
+The video starts on the logo picture (board/common/logo-parts/feral-logo.png). Ribbons of
+light stream in and pull together into a line through the word feralOS. The letters f e r a l
+light up one note at a time, then the O and S light together. A band of light sweeps across
+the word and the cat's tail swishes, and then everything settles back to the logo. The first
+and last frames are the logo, so nothing jumps when it takes over from the picture the kernel
+drew. The sound is the chime from make-chime.py, which is made from sine waves only. The
+file is a normal 1280x720 H.264 and AAC .mp4, like any file you could add yourself (see
+"boot video add").
 
 The logo is made from board/common/logo-parts/stage.png, which is the picture without the
 tail, and the tail drawn here in code, so that it can be drawn in any pose.

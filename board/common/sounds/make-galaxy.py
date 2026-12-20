@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Make the "andromeda" startup video: a galaxy fades up out of the dark, turns slowly and
-settles, then the feralOS word arrives with the number and name of this version under it.
+"""Make the "galaxy" startup video: a barred spiral galaxy (SBb) fades up out of the dark and
+turns slowly until it settles. Then the feralOS word arrives with the version number and name
+under it.
 
-usage: make-andromeda.py [--version "0.1.1.1 Ferax"] [--out FILE.mp4]
-       make-andromeda.py --still T OUT.png [--version TEXT]    one frame, T seconds in
+usage: make-galaxy.py [--version "0.1.1.1 Ferax"] [--out FILE.mp4]
+       make-galaxy.py --still T OUT.png [--version TEXT]    one frame, T seconds in
 
-The version is the first line of the VERSION file, which board/common/render-video.sh passes
-in at build time. Without one there is no line under the word.
+The version is the first line of the VERSION file. board/common/render-video.sh passes it in
+when the image is built. Without one, nothing is shown under the word.
 Needs numpy, Pillow, ffmpeg and DejaVu Sans Mono. Run it from anywhere.
 """
 import math
@@ -23,7 +24,7 @@ from vidkit import (CREAM, JINGLE_AT, clean, JINGLE, ORANGE, H, RATE, W, Glow, S
                     fit_text, grain, lowpass_noise, pad, reverb, run, smooth, text_layer,
                     times, wide, wordmark)
 
-NAME = "andromeda"
+NAME = "galaxy"
 DEFAULT_OUT = f"{NAME}.mp4"
 DUR = 10.6
 T_REST = 6.2          # everything has settled by now

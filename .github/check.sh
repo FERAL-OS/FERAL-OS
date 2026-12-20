@@ -32,7 +32,7 @@ if python3 -c "import numpy, scipy, PIL" 2>/dev/null; then
     # the startup videos are rendered at build time; make sure each script still draws a frame
     if [ -f /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf ]; then
         s=board/common/sounds
-        python3 $s/make-andromeda.py --still 7.9 "$tmp/a.png" --version "0.0.0.0 Check" >/dev/null || bad "make-andromeda.py"
+        python3 $s/make-galaxy.py --still 7.9 "$tmp/a.png" --version "0.0.0.0 Check" >/dev/null || bad "make-galaxy.py"
         python3 $s/make-sunbeam.py --still 7.9 "$tmp/s.png" --version "0.0.0.0 Check" >/dev/null || bad "make-sunbeam.py"
         python3 $s/make-crt.py --still 6.0 "$tmp/c.png" >/dev/null || bad "make-crt.py"
         # every video plays the same jingle: the same eight notes in the same order and timing
