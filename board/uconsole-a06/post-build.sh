@@ -11,7 +11,7 @@ install -m 0644 "$(dirname "$0")/wpa_supplicant.conf.example" "$BINARIES_DIR/"
     # which hardware, so that update never installs another board's system
     echo "board=$(basename "$(dirname "$0")")"
 } > "$TARGET_DIR/etc/feral-release"
-# the startup videos, made now from the scripts in board/common/sounds, with this version on them
+# the startup videos, made now from the scripts in board/common/videos, with this version on them
 sh "$BR2_EXTERNAL_FERAL_PATH/board/common/render-video.sh" "$TARGET_DIR" || exit 1
 # an empty data partition for a freshly flashed card
 "$HOST_DIR/sbin/mkfs.ext4" -q -F -L data "$BINARIES_DIR/data.ext4" 256M

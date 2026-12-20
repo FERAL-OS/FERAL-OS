@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Make a startup chime.
 
-usage: board/common/sounds/make-chime.py            write every chime here, as NAME.wav, to hear them
-       board/common/sounds/make-chime.py PRESET [OUTFILE]   write one
-       board/common/sounds/make-chime.py list
+usage: board/common/videos/make-chime.py            write every chime here, as NAME.wav, to hear them
+       board/common/videos/make-chime.py PRESET [OUTFILE]   write one
+       board/common/videos/make-chime.py list
 
 Needs numpy and scipy; run from the repo root. The chime is not shipped on its own: make-video.py
 makes it the sound track of the startup video. The sound is made from nothing but sine waves and

@@ -104,10 +104,10 @@ to change a video:
 
 | Video | Script | Notes |
 | --- | --- | --- |
-| `classic-ribbon` | `board/common/sounds/make-video.py` | the chime comes from `make-chime.py`; ends on the cat logo |
-| `classic-crt` | `board/common/sounds/make-crt.py` | its sound is made in the script; ends on the cat logo |
-| `galaxy` | `board/common/sounds/make-galaxy.py` | a barred spiral (SBb) galaxy; the first line of `VERSION` is shown under the word |
-| `sunbeam` | `board/common/sounds/make-sunbeam.py` | inspired by the PS3 startup; the first line of `VERSION` is shown under the word |
+| `classic-ribbon` | `board/common/videos/make-video.py` | the chime comes from `make-chime.py`; ends on the cat logo |
+| `classic-crt` | `board/common/videos/make-crt.py` | its sound is made in the script; ends on the cat logo |
+| `galaxy` | `board/common/videos/make-galaxy.py` | a barred spiral (SBb) galaxy; the first line of `VERSION` is shown under the word |
+| `sunbeam` | `board/common/videos/make-sunbeam.py` | inspired by the PS3 startup; the first line of `VERSION` is shown under the word |
 
 All four play the same jingle, D F# A D F# going up, then E C# D to settle (eight notes): the same notes in the same order with the same gaps between them (the timing of the sunbeam video), each in its own sound (`JINGLE` and `JINGLE_AT` in `vidkit.py`, and the `ribbon` melody and coda in `make-chime.py`; `.github/check.sh` checks they agree). `galaxy` and `sunbeam` share `vidkit.py` and the word from `logo-parts/wordmark.png`. The
 build machine needs python3 with numpy, scipy and Pillow, ffmpeg and DejaVu Sans Mono (on

@@ -106,7 +106,7 @@ def draw_tail(stage,phase):
 
 
 def load_chime_module():
-    spec = importlib.util.spec_from_file_location("make_chime", f"{COMMON}/sounds/make-chime.py")
+    spec = importlib.util.spec_from_file_location("make_chime", f"{COMMON}/videos/make-chime.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

@@ -28,25 +28,25 @@ gcc -Wall -Werror -o "$tmp/dock" package/feral-dock/feral-dock.c || bad "feral-d
 gcc -Wall -Wextra -Werror -o "$tmp/keys" package/feral-keys/feral-keys.c || bad "feral-keys.c"
 echo "== boot logo"
 if python3 -c "import numpy, scipy, PIL" 2>/dev/null; then
-    python3 board/common/sounds/make-video.py --check || bad "logo picture"
+    python3 board/common/videos/make-video.py --check || bad "logo picture"
     # the startup videos are rendered at build time; make sure each script still draws a frame
     if [ -f /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf ]; then
-        s=board/common/sounds
+        s=board/common/videos
         python3 $s/make-galaxy.py --still 7.9 "$tmp/a.png" --version "0.0.0.0 Check" >/dev/null || bad "make-galaxy.py"
         python3 $s/make-sunbeam.py --still 7.9 "$tmp/s.png" --version "0.0.0.0 Check" >/dev/null || bad "make-sunbeam.py"
         python3 $s/make-crt.py --still 6.0 "$tmp/c.png" >/dev/null || bad "make-crt.py"
         # every video plays the same jingle: the same eight notes in the same order and timing
         python3 - <<'PY' || bad "the startup videos do not all play the same jingle"
 import importlib.util, sys
-sys.path.insert(0, "board/common/sounds")
+sys.path.insert(0, "board/common/videos")
 def load(name, path):
     spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 import vidkit
-chime = load("chime", "board/common/sounds/make-chime.py")
-crt = load("crt", "board/common/sounds/make-crt.py")
+chime = load("chime", "board/common/videos/make-chime.py")
+crt = load("crt", "board/common/videos/make-crt.py")
 pre = chime.PRESETS["ribbon"]
 ribbon = [round(hz, 2) for _, hz, _ in pre["melody"] + pre["coda"]]
 assert ribbon == vidkit.JINGLE == crt.JINGLE, (ribbon, vidkit.JINGLE, crt.JINGLE)
