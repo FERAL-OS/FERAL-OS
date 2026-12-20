@@ -41,7 +41,8 @@ SOUND_CARD_MATCH=
 [ -f "$CONF" ] && . "$CONF"
 # the level you set with boot video volume wins over the board's default
 v=$(cat "$VOLSAVE" 2>/dev/null)
-case $v in ''|*[!0-9]*) ;; *) BOOT_SOUND_VOL=$v ;; esac
+VOLSET=
+case $v in ''|*[!0-9]*) ;; *) BOOT_SOUND_VOL=$v; VOLSET=1 ;; esac
 [ -f /usr/lib/feral/log.sh ] && . /usr/lib/feral/log.sh
 command -v note >/dev/null 2>&1 || note() { :; }
 
@@ -68,6 +69,11 @@ card() {
 # the mixer between boots. A board without one is played to as it is.
 route() {
     command -v audio-route >/dev/null 2>&1 || return 0
+    # a board with a volume command plays the chime at that volume, unless it was given a level of its own
+    if [ -z "$VOLSET" ] && command -v volume >/dev/null 2>&1; then
+        audio-route "$1" || note "boot video: audio-route failed on card $1"
+        return
+    fi
     audio-route "$1" "$BOOT_SOUND_VOL" || note "boot video: audio-route failed on card $1"
 }
 
@@ -202,7 +208,11 @@ startup() {
             if [ "$n" = off ]; then
                 echo "Startup video is off. Pick one with: boot video NAME (boot video list shows them)"
             elif find_video "$n" >/dev/null; then
-                echo "Startup video: $n, level $BOOT_SOUND_VOL of 100 (boot video volume N changes it)"
+                if [ -z "$VOLSET" ] && command -v volume >/dev/null 2>&1; then
+                    echo "Startup video: $n, at the volume (volume N changes it)"
+                else
+                    echo "Startup video: $n, level $BOOT_SOUND_VOL of 100 (boot video volume N changes it)"
+                fi
                 [ -f "$MUTESAVE" ] && echo "It is muted: boot video unmute brings the sound back"
                 echo "Others: $(names | grep -vx "$n" | tr '\n' ' ')"
             else
@@ -221,7 +231,10 @@ startup() {
             done
             echo "(* is the one picked)" ;;
         volume)
-            if [ -z "$2" ]; then echo "Level $BOOT_SOUND_VOL of 100"; exit 0; fi
+            if [ -z "$2" ]; then
+                if [ -z "$VOLSET" ] && command -v volume >/dev/null 2>&1; then echo "The chime plays at the volume (volume shows it)"; else echo "Level $BOOT_SOUND_VOL of 100"; fi
+                exit 0
+            fi
             case $2 in ''|*[!0-9]*) usage; exit 1 ;; esac
             [ "$2" -le 100 ] || { echo "The level is 0 to 100"; exit 1; }
             echo "$2" > "$VOLSAVE" || exit 1

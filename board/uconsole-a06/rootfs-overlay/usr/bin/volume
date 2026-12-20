@@ -1,0 +1,56 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Show or change the sound volume, 0 to 100. It is kept across reboots and updates.
+# usage: volume            show it
+#        volume 0-100      set it (0 is silent)
+#        volume up | down  five steps
+#        volume mute       silent, volume unmute puts it back
+# 100 is the loudest the speaker plays cleanly. Each point down is half a decibel quieter,
+# so 50 is 25 dB down. Headphones are set quieter automatically (audio-jack switches to them
+# when you plug them in).
+SAVE=${SAVE:-/etc/feral-volume}
+MUTED=${MUTED:-/etc/feral-volume-muted}
+CONF=${CONF:-/usr/lib/feral/board.conf}
+VOLUME_DEFAULT=70
+# shellcheck disable=SC1090
+[ -f "$CONF" ] && . "$CONF"
+usage() { sed -n 's/^# \(usage\|       \)/\1/p' "$0"; }
+
+command -v audio-route >/dev/null 2>&1 || { echo "This board has no volume control"; exit 1; }
+now=$(cat "$SAVE" 2>/dev/null)
+case $now in ''|*[!0-9]*) now=$VOLUME_DEFAULT ;; esac
+[ "$now" -le 100 ] || now=100
+c=$(audio-jack card 2>/dev/null)
+[ -n "$c" ] || c=0
+
+apply() {
+    echo "$1" > "$SAVE" || exit 1
+    audio-route "$c" "$1" || exit 1
+}
+
+case ${1:-show} in
+    show)
+        if [ -f "$MUTED" ]; then echo "Volume muted (was $now of 100, volume unmute puts it back)"
+        else echo "Volume $now of 100"; fi
+        exit 0 ;;
+    help|-h|--help) usage; exit 0 ;;
+    up) new=$((now + 5)) ;;
+    down) new=$((now - 5)) ;;
+    mute)
+        : > "$MUTED" || exit 1
+        audio-route "$c" 0
+        echo "Volume muted (volume unmute puts it back)"
+        exit 0 ;;
+    unmute)
+        rm -f "$MUTED"
+        audio-route "$c" "$now"
+        echo "Volume $now of 100"
+        exit 0 ;;
+    *[!0-9]*|'') usage; exit 1 ;;
+    *) new=$1 ;;
+esac
+[ "$new" -ge 0 ] || new=0
+[ "$new" -le 100 ] || new=100
+rm -f "$MUTED"
+apply "$new"
+echo "Volume $new of 100"

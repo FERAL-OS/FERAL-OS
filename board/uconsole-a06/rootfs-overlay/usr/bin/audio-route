@@ -1,15 +1,31 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Set up the uConsole's ES8388 codec so that sound comes out of the speaker.
-# usage: audio-route CARD LEVEL     (LEVEL is 0 to 100)
-# Run by boot before the startup chime. The codec's output is off and its volume is
-# at nothing at start, and nothing saves the mixer between boots, so this sets the
-# path every time. The same-side DAC to mixer link is always connected, so only the
-# speaker switch and the volumes are needed. A control that is missing or refuses is
+# Set up the uConsole's ES8388 codec so that sound comes out of the speaker, or out of the
+# headphones when a plug is in the socket.
+# usage: audio-route CARD [LEVEL]     (LEVEL is 0 to 100)
+# Without a LEVEL it uses the one set with the volume command, else the board's VOLUME_DEFAULT.
+# Run by boot before the startup chime, and by audio-jack when a plug goes in or out. The
+# codec's output is off and its volume is at nothing at start, and nothing saves the mixer
+# between boots, so this sets the path every time. A control that is missing or refuses is
 # reported, so a wrong name is never silent.
+#
+# Speaker: mono (both speakers play the same mix; they sit one above the other, so there is no
+# stereo to keep), amplifier on. Headphones: stereo, speaker amplifier off, and quieter by
+# HEADPHONE_DB (board.conf), because headphones are far more sensitive than the speakers.
 c=$1
 level=$2
-[ -n "$c" ] && [ -n "$level" ] || { echo "usage: audio-route CARD LEVEL"; exit 1; }
+[ -n "$c" ] || { echo "usage: audio-route CARD [LEVEL]"; exit 1; }
+CONF=${CONF:-/usr/lib/feral/board.conf}
+VOLSAVE=${VOLSAVE:-/etc/feral-volume}
+VOLUME_DEFAULT=70
+HEADPHONE_DB=20
+# shellcheck disable=SC1090
+[ -f "$CONF" ] && . "$CONF"
+if [ -z "$level" ]; then
+    level=$VOLUME_DEFAULT
+    v=$(cat "$VOLSAVE" 2>/dev/null)
+    case $v in ''|*[!0-9]*) ;; *) level=$v ;; esac
+fi
 bad=0
 am() {
     amixer -q -c "$c" cset "$@" >/dev/null 2>&1 || { echo "audio-route: could not set $1" >&2; bad=1; }
@@ -17,18 +33,32 @@ am() {
 # The volume is set on the digital side (PCM Volume, 0.5 dB steps, 192 is full). The speaker's
 # analog level is fixed at 30 of 36 on Output 2 (0 dB), which is the value ClockworkPi's own A06
 # kernel patch hard-codes; Output 1 is not connected to the speaker. Level 100 is full digital
-# level, which is as loud as the stock setup gets and distorts a little on the small speaker;
-# each point of level is 0.2 dB, so level 70 is 6 dB down. Low analog levels hissed in tests.
+# level, the loudest the speaker plays cleanly (tested: higher analog levels distort and buzz).
+# Each point below that is 0.5 dB, so level 50 is 25 dB down and level 1 is 49.5 dB down; 0 is
+# silent. Low analog levels hissed in tests, which is why the analog side stays put.
 case $level in
     ''|*[!0-9]*) level=0 ;;
 esac
 [ "$level" -le 100 ] || level=100
+case $HEADPHONE_DB in
+    ''|*[!0-9]*) HEADPHONE_DB=20 ;;
+esac
 if [ "$level" -eq 0 ]; then
     pcm=0
 else
-    pcm=$((192 - (100 - level) * 2 / 5))
+    pcm=$((192 - (100 - level)))
 fi
-am "name='Speaker Switch'" on
+mode=speaker
+command -v audio-jack >/dev/null 2>&1 && mode=$(audio-jack state "$c")
 am "name='Output 2 Playback Volume'" 30,30
+if [ "$mode" = headphones ]; then
+    pcm=$((pcm - HEADPHONE_DB * 2))
+    [ "$pcm" -ge 0 ] || pcm=0
+    am "name='Speaker Switch'" off
+    am "name='Route'" 0
+else
+    am "name='Speaker Switch'" on
+    am "name='Route'" 3
+fi
 am "name='PCM Volume'" "$pcm,$pcm"
 exit $bad

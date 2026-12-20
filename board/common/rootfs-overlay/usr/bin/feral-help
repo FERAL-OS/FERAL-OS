@@ -8,7 +8,7 @@
 if [ -n "$1" ]; then
     command -v "$1" >/dev/null 2>&1 || { echo "No command called $1"; exit 1; }
     case $1 in
-        update|wifipower|brightness|textsize|gear|battery|diag|clock|boot|speaker-eq) "$1" help ;;
+        update|wifipower|brightness|textsize|gear|battery|diag|clock|boot|speaker-eq|volume) "$1" help ;;
         wifi) echo "wifi asks for the network name, the password and a country code, then joins." ;;
         *) echo "$1 has no help of its own. It does what its name says." ;;
     esac
@@ -30,6 +30,7 @@ row battery     "battery level and low battery warnings"
 row diag        "print what is needed to work out a problem"
 row clock       "the screensaver: a clock that dims, moves, then turns the screen off"
 row boot        "the startup video (any .mp4): add yours, pick one, mute it, or switch it off (boot video)"
+row volume      "sound volume, 0 to 100: volume 60, volume up, volume mute"
 row speaker-eq  "equalizer for the speaker: tune it by ear, or switch it off"
 echo
 echo "Also: wifi, passwd, credits, reboot, poweroff"

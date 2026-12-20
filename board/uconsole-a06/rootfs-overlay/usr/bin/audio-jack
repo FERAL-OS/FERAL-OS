@@ -1,0 +1,70 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# audio-jack: send the sound to the headphones when a plug is in the socket, and back to
+# the speaker when it comes out.
+#
+#   audio-jack card            print the number of the board's sound card
+#   audio-jack state [CARD]    print "headphones" or "speaker"
+#   audio-jack watch [CARD]    check every second and run audio-route when it changes
+#                              (started at boot by S07audiojack)
+#
+# The socket's detect pin is read through the sound card's "Headphones Jack" control. If the
+# card has no such control the state is always "speaker" and watch sets the mixer once and
+# stops. audio-route does the actual switching (mono speaker or stereo headphones).
+CONF=${CONF:-/usr/lib/feral/board.conf}
+# a word in /proc/asound/cards that picks the board's sound card, as boot does
+SOUND_CARD_MATCH=
+# shellcheck disable=SC1090
+[ -f "$CONF" ] && . "$CONF"
+
+card() {
+    n=
+    [ -n "$SOUND_CARD_MATCH" ] &&
+        n=$(grep -i -- "$SOUND_CARD_MATCH" /proc/asound/cards 2>/dev/null | head -n 1 | { read -r c _; echo "$c"; })
+    echo "${n:-0}"
+}
+
+# the number of the card's headphone jack control, or nothing
+jack_id() {
+    amixer -c "$1" controls 2>/dev/null | grep -i jack | grep -i headphone |
+        sed -n '1s/^numid=\([0-9]*\),.*/\1/p'
+}
+
+# card, control number
+state() {
+    if [ -n "$2" ] && amixer -c "$1" cget numid="$2" 2>/dev/null | grep -q ': values=on'; then
+        echo headphones
+    else
+        echo speaker
+    fi
+}
+
+cmd=$1
+c=${2:-$(card)}
+case $cmd in
+    card) echo "$c" ;;
+    state)
+        state "$c" "$(jack_id "$c")"
+        ;;
+    watch)
+        id=$(jack_id "$c")
+        if [ -z "$id" ]; then
+            echo "audio-jack: card $c has no headphone jack control" >&2
+            audio-route "$c"
+            exit 1
+        fi
+        last=
+        while :; do
+            now=$(state "$c" "$id")
+            if [ "$now" != "$last" ]; then
+                audio-route "$c"
+                last=$now
+            fi
+            sleep 1
+        done
+        ;;
+    *)
+        sed -n 's/^#   \(audio-jack .*\)/usage: \1/p' "$0"
+        exit 1
+        ;;
+esac
