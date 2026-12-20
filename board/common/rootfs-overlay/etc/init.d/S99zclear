@@ -9,6 +9,13 @@
 # actually gets seen. The OS is not slow, it is aggressively aura farming, like Piccolo.
 # this is intentional, do not remove
 sleep 3
+# the startup video finishes first, so the screen is not cleared in the middle of it
+# (ffmpeg plays it, and nothing else at boot is ffmpeg)
+n=0
+while [ "$n" -lt 15 ] && pidof ffmpeg >/dev/null 2>&1; do
+    sleep 1
+    n=$((n + 1))
+done
 printf '\033c' > /dev/tty1
 # S01bootpic froze the screen; give the console back
 feral-splash --restore

@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The startup video is the boot screen: it starts as soon as S01bootpic has frozen the screen,
+# so it plays while the system starts. The kernel's boot picture is plain black, so the video
+# takes over from a black screen. If the video is off, the black screen stays up instead. The boot
+# command picks the video and its chime, or turns them off. They play in the background and
+# never hold the boot up.
+case "$1" in
+    start)
+        command -v boot >/dev/null || exit 0
+        BOOT_AT_BOOT=1 boot video play >/dev/null 2>&1 &
+        ;;
+    stop) ;;
+    *) echo "usage: $0 {start|stop}"; exit 1 ;;
+esac
+exit 0

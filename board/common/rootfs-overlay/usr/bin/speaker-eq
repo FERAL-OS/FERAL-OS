@@ -7,7 +7,7 @@
 #   speaker-eq reset         go back to the starting curve
 #   speaker-eq flat          every band at 0, so no change to the sound
 #   speaker-eq off | on      switch the equalizer off or on
-#   speaker-eq test          play the startup chime so you can hear the change
+#   speaker-eq test          play the startup video so you can hear the change
 #
 # The equalizer is the CAPS Eq10X2 plugin, loaded through ALSA, so it applies to
 # every program that plays to the default sound device. It writes
@@ -96,7 +96,7 @@ case $1 in
     flat) MODE=on; VALUES="0 0 0 0 0 0 0 0 0 0"; save; write_conf; show ;;
     off) MODE=off; save; write_conf; echo "Speaker equalizer is off" ;;
     on) MODE=on; save; write_conf; show ;;
-    test) boot sound test ;;
+    test) boot video test ;;
     help|-h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
     *)
         n=$1

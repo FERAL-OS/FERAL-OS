@@ -82,8 +82,11 @@ BR2_PACKAGE_JQ=y
 BR2_PACKAGE_FERAL_CLOCK=y
 BR2_PACKAGE_FERAL_DOCK=y
 BR2_PACKAGE_FERAL_SPLASH=y
+# plays the startup video, any .mp4, with its sound (boot video); ffprobe checks what is added
+BR2_PACKAGE_FFMPEG=y
+BR2_PACKAGE_FFMPEG_FFPROBE=y
 BR2_PACKAGE_FERAL_KEYS=y
-# startup chime (aplay) and mixer (amixer, alsamixer)
+# the sound of the startup video (ffmpeg plays it through ALSA), aplay, and the mixer (amixer, alsamixer)
 BR2_PACKAGE_ALSA_UTILS=y
 BR2_PACKAGE_ALSA_UTILS_AMIXER=y
 BR2_PACKAGE_ALSA_UTILS_APLAY=y

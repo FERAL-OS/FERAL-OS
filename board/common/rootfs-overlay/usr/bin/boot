@@ -1,28 +1,35 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# How feral OS starts up. For now that means the startup chime.
-# usage: boot sound            show which chime is picked
-#        boot sound NAME       pick a chime and play it (names: boot sound list)
-#        boot sound on | off   the default chime, or none
-#        boot sound test       play the picked chime now
-#        boot sound list       the chimes there are
-#        boot sound add FILE [NAME]   add your own, a .wav file (NAME is optional)
-#        boot sound remove NAME       remove one of yours
-#        boot sound volume [0-100]    show or set the level (0 is silent), then play it
-# Your own chimes live in /etc/feral/sounds and are kept across updates. You can also put
-# .wav files in a folder called sounds on the card's boot partition, the one a PC can read,
-# and they are added at the next boot. A chime of yours with a built-in one's name wins.
-# The choice and the level are kept across reboots and updates. The level starts at
-# BOOT_SOUND_VOL in /usr/lib/feral/board.conf. At boot the chime plays in the
-# background, so a missing or broken speaker never holds the boot up.
-# Boot used to be silent. Now it announces itself, politely.
+# How feral OS starts up: the startup video, an ordinary .mp4 with its own sound.
+# usage: boot video            show what plays at startup
+#        boot video NAME       pick a video and play it (names: boot video list)
+#        boot video on | off   the default one, or nothing at all
+#        boot video test       play it now
+#        boot video list       the ones there are
+#        boot video mute | unmute     keep the video but drop the sound, or bring it back
+#        boot video add FILE [NAME]   add your own video, an .mp4 file (NAME is optional)
+#        boot video remove NAME       remove one of yours
+#        boot video volume [0-100]    show or set the level (0 is silent), then play it
+# Any .mp4 will do, with or without sound. It is scaled to fit the screen (1280x720 on the
+# uConsole, so a 720p file fills it), with black bars if the shape is different, and it
+# plays from the moment the screen is frozen at boot, so it is the boot screen. Yours live
+# in /etc/feral/video and are kept across updates. You can also put .mp4 files in a folder
+# called video on the card's boot partition, the one a PC can read, and they are added at
+# the next boot. One of yours with the built-in one's name wins. Decoding happens on the
+# CPU, so keep it to H.264 and AAC at 30 fps or less, and to a few tens of megabytes.
+# The choice, the mute and the level are kept across reboots and updates. The level starts at
+# BOOT_SOUND_VOL in /usr/lib/feral/board.conf. At boot it all plays in the background, so a
+# missing or broken speaker or screen never holds the boot up.
 SAVE=${SAVE:-/etc/feral-bootsound}
 VOLSAVE=${VOLSAVE:-/etc/feral-bootsound-volume}
-DIR=${DIR:-/usr/share/feral/sounds}
-UDIR=${UDIR:-/etc/feral/sounds}
-MAXBYTES=5242880
+MUTESAVE=${MUTESAVE:-/etc/feral-bootmute}
+DIR=${DIR:-/usr/share/feral/video}
+UDIR=${UDIR:-/etc/feral/video}
+MAXBYTES=52428800
+FB=${FB:-/dev/fb0}
+GFX=${GFX:-/sys/class/graphics}
 CONF=${CONF:-/usr/lib/feral/board.conf}
-FALLBACK=xp
+FALLBACK=classic-ribbon
 usage() { sed -n 's/^# \(usage\|       \)/\1/p' "$0"; }
 
 BOOT_SOUND=$FALLBACK
@@ -32,13 +39,13 @@ BOOT_SOUND_VOL=35
 SOUND_CARD_MATCH=
 # shellcheck disable=SC1090
 [ -f "$CONF" ] && . "$CONF"
-# the level you set with boot sound volume wins over the board's default
+# the level you set with boot video volume wins over the board's default
 v=$(cat "$VOLSAVE" 2>/dev/null)
 case $v in ''|*[!0-9]*) ;; *) BOOT_SOUND_VOL=$v ;; esac
 [ -f /usr/lib/feral/log.sh ] && . /usr/lib/feral/log.sh
 command -v note >/dev/null 2>&1 || note() { :; }
 
-# the chime you picked, else the board's default; "on" from an older build means the default
+# the video you picked, else the board's default; "on" from an older build means the default
 current() {
     s=$(cat "$SAVE" 2>/dev/null)
     case $s in
@@ -61,13 +68,13 @@ card() {
 # the mixer between boots. A board without one is played to as it is.
 route() {
     command -v audio-route >/dev/null 2>&1 || return 0
-    audio-route "$1" "$BOOT_SOUND_VOL" || note "boot sound: audio-route failed on card $1"
+    audio-route "$1" "$BOOT_SOUND_VOL" || note "boot video: audio-route failed on card $1"
 }
 
-# where the chime called $1 is: yours first, then the built-in ones
-find_wav() {
-    if [ -f "$UDIR/$1.wav" ]; then echo "$UDIR/$1.wav"
-    elif [ -f "$DIR/$1.wav" ]; then echo "$DIR/$1.wav"
+# where the video called $1 is: yours first, then the built-in one
+find_video() {
+    if [ -f "$UDIR/$1.mp4" ]; then echo "$UDIR/$1.mp4"
+    elif [ -f "$DIR/$1.mp4" ]; then echo "$DIR/$1.mp4"
     else return 1
     fi
 }
@@ -78,77 +85,127 @@ nameof() {
     printf '%s' "${n%.*}" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9_-]/-/g; s/^-*//; s/-*$//'
 }
 
-# play the chime called $1
+# the filters that fit the picture to the screen as it is seen, then turn it the way the
+# console is turned, because the uConsole's panel is a portrait one drawn sideways
+video_filter() {
+    size=$(sed -n 's/^[A-Z]*:\([0-9]*\)x\([0-9]*\).*/\1 \2/p' "$GFX/fb0/modes" 2>/dev/null | head -n 1)
+    [ -n "$size" ] || size=$(tr ',' ' ' < "$GFX/fb0/virtual_size" 2>/dev/null)
+    set -- $size
+    pw=${1:-720}; ph=${2:-1280}
+    rot=$(cat "$GFX/fbcon/rotate" 2>/dev/null)
+    case $rot in
+        1) lw=$ph; lh=$pw; turn=transpose=1 ;;
+        2) lw=$pw; lh=$ph; turn=hflip,vflip ;;
+        3) lw=$ph; lh=$pw; turn=transpose=2 ;;
+        *) lw=$pw; lh=$ph; turn=null ;;
+    esac
+    echo "scale=$lw:$lh:force_original_aspect_ratio=decrease,pad=$lw:$lh:(ow-iw)/2:(oh-ih)/2,setsar=1,$turn"
+}
+
+# the video alone, on the screen
+video_play() {
+    command -v ffmpeg >/dev/null 2>&1 || { note "boot video: ffmpeg is not installed"; return 0; }
+    [ -c "$FB" ] || return 0
+    case $(cat "$GFX/fb0/bits_per_pixel" 2>/dev/null) in 16) pf=rgb565le ;; *) pf=bgra ;; esac
+    # -re plays it at its own speed. A frame that is late is shown late, not dropped.
+    ffmpeg -nostdin -loglevel error -re -i "$1" -an -vf "$(video_filter)" -pix_fmt "$pf" -f fbdev "$FB" ||
+        note "boot video: could not play $1"
+}
+
+# the sound alone
+sound_play() {
+    f=$1
+    [ -d /dev/snd ] || { echo "No sound card found"; note "boot video: no sound card"; return 1; }
+    command -v ffmpeg >/dev/null 2>&1 || { echo "ffmpeg is not installed"; return 1; }
+    # a video with no sound is fine
+    if command -v ffprobe >/dev/null 2>&1; then
+        [ -n "$(ffprobe -v error -select_streams a:0 -show_entries stream=index -of csv=p=0 "$f" 2>/dev/null)" ] || return 0
+    fi
+    c=$(card)
+    route "$c"
+    # 44.1 kHz because the codec clock only runs in that family. The default device carries the
+    # speaker equalizer where there is one; if it cannot open (say the equalizer plugin is
+    # missing), play straight to the card.
+    ffmpeg -nostdin -loglevel error -i "$f" -vn -map 0:a:0 -ar 44100 -ac 2 -f alsa default 2>/dev/null ||
+        ffmpeg -nostdin -loglevel error -i "$f" -vn -map 0:a:0 -ar 44100 -ac 2 -f alsa "plughw:$c,0" ||
+        { note "boot video: could not play the sound on card $c"; return 1; }
+}
+
 play() {
     name=$1
     [ "$name" = off ] && return 0
-    # not a number, or 0: silent on purpose
-    [ "$BOOT_SOUND_VOL" -gt 0 ] 2>/dev/null || return 0
-    # a chime that was removed: use the default rather than nothing
-    wav=$(find_wav "$name") || wav=$(find_wav "$FALLBACK") ||
-        { echo "No chime files in $DIR"; note "boot sound: no chime files"; return 1; }
-    [ -d /dev/snd ] || { echo "No sound card found"; note "boot sound: no sound card"; return 1; }
-    command -v aplay >/dev/null 2>&1 || { echo "aplay is not installed"; return 1; }
-    c=$(card)
-    route "$c"
-    # the default device carries the speaker equalizer where there is one; if it
-    # cannot open (say the equalizer plugin is missing), play straight to the card
-    aplay -q -D default "$wav" 2>/dev/null ||
-        aplay -q -D "plughw:$c,0" "$wav" || { note "boot sound: aplay failed on card $c"; return 1; }
+    # a video that was removed: use the default rather than nothing
+    f=$(find_video "$name") || f=$(find_video "$FALLBACK") ||
+        { echo "No videos in $DIR"; note "boot video: no video files"; return 1; }
+    # at boot the screen is already frozen. By hand, freeze it for the length of the video.
+    if [ -z "$BOOT_AT_BOOT" ] && command -v feral-splash >/dev/null 2>&1; then
+        feral-splash --lock && held=1
+    fi
+    # the video starts first and does not wait for the speaker, so a slow sound setup
+    # cannot hold it back; it is the sound that is a moment behind
+    video_play "$f" &
+    # muted, or a level that is not a number or is 0: silent on purpose
+    if ! [ -f "$MUTESAVE" ] && [ "$BOOT_SOUND_VOL" -gt 0 ] 2>/dev/null; then
+        sound_play "$f"
+        r=$?
+    else
+        r=0
+    fi
+    wait
+    [ -z "$held" ] || feral-splash --restore
+    return $r
 }
 
 names() {
-    for f in "$UDIR"/*.wav "$DIR"/*.wav; do
-        [ -f "$f" ] && { f=${f##*/}; echo "${f%.wav}"; }
+    for f in "$UDIR"/*.mp4 "$DIR"/*.mp4; do
+        [ -f "$f" ] && { f=${f##*/}; echo "${f%.mp4}"; }
     done | sort -u
 }
 
-# add a chime: add FILE [NAME]
+# add a video: add FILE [NAME]
 add() {
     f=$1
     [ -f "$f" ] || { echo "No file called $f"; return 1; }
     name=${2:-$(nameof "$f")}
     case $name in
-        ''|*[!a-z0-9_-]*) echo "A name is lower case letters, digits, - and _ only. Try: boot sound add $f NAME"; return 1 ;;
-        on|off|test|list|show|add|remove|play|help|volume) echo "$name is a command word, pick another name"; return 1 ;;
+        ''|*[!a-z0-9_-]*) echo "A name is lower case letters, digits, - and _ only. Try: boot video add $f NAME"; return 1 ;;
+        on|off|test|list|show|add|remove|play|help|volume|mute|unmute) echo "$name is a command word, pick another name"; return 1 ;;
     esac
-    [ "$(dd if="$f" bs=1 count=4 2>/dev/null)" = RIFF ] && [ "$(dd if="$f" bs=1 skip=8 count=4 2>/dev/null)" = WAVE ] ||
-        { echo "$f is not a .wav file (mp3 and ogg are not supported, convert it first)"; return 1; }
     size=$(wc -c < "$f")
     [ "$size" -le "$MAXBYTES" ] || { echo "$f is too big, the limit is $((MAXBYTES / 1048576)) MB"; return 1; }
-    mkdir -p "$UDIR" && cp "$f" "$UDIR/$name.wav.new" && mv "$UDIR/$name.wav.new" "$UDIR/$name.wav" ||
-        { rm -f "$UDIR/$name.wav.new"; echo "Could not write to $UDIR"; return 1; }
-    note "boot sound: added $name"
-    echo "Added $name. Pick it with: boot sound $name"
+    if command -v ffprobe >/dev/null 2>&1; then
+        info=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -of csv=p=0 "$f" 2>/dev/null)
+        [ -n "$info" ] || { echo "$f has no picture in it that I can read. It needs to be an .mp4 with H.264 video"; return 1; }
+    fi
+    mkdir -p "$UDIR" && cp "$f" "$UDIR/$name.mp4.new" && mv "$UDIR/$name.mp4.new" "$UDIR/$name.mp4" ||
+        { rm -f "$UDIR/$name.mp4.new"; echo "Could not write to $UDIR"; return 1; }
+    note "boot video: added $name"
+    echo "Added $name. Pick it with: boot video $name"
 }
 
-sound() {
+startup() {
     case ${1:-show} in
         show)
             n=$(current)
             if [ "$n" = off ]; then
-                echo "Boot sound is off. Pick one with: boot sound NAME (boot sound list shows them)"
-            elif find_wav "$n" >/dev/null; then
-                echo "Boot sound: $n, level $BOOT_SOUND_VOL of 100 (boot sound volume N changes it)"
+                echo "Startup video is off. Pick one with: boot video NAME (boot video list shows them)"
+            elif find_video "$n" >/dev/null; then
+                echo "Startup video: $n, level $BOOT_SOUND_VOL of 100 (boot video volume N changes it)"
+                [ -f "$MUTESAVE" ] && echo "It is muted: boot video unmute brings the sound back"
                 echo "Others: $(names | grep -vx "$n" | tr '\n' ' ')"
             else
-                echo "Boot sound: $n is gone, so $FALLBACK plays. Pick one with: boot sound NAME"
+                echo "Startup video: $n is gone, so $FALLBACK plays. Pick one with: boot video NAME"
                 echo "These are: $(names | tr '\n' ' ')"
             fi ;;
         list)
             n=$(current)
-            while IFS="$(printf '\t')" read -r name about; do
-                [ -f "$DIR/$name.wav" ] || continue
+            for name in $(names); do
                 mark=" "; [ "$name" = "$n" ] && mark='*'
-                [ -f "$UDIR/$name.wav" ] && about="yours, replaces the built-in one"
-                printf '%s %-8s %s\n' "$mark" "$name" "$about"
-            done < "$DIR/index"
-            for f in "$UDIR"/*.wav; do
-                [ -f "$f" ] || continue
-                name=${f##*/}; name=${name%.wav}
-                grep -q "^$name	" "$DIR/index" && continue
-                mark=" "; [ "$name" = "$n" ] && mark='*'
-                printf '%s %-8s %s\n' "$mark" "$name" "yours"
+                if [ -f "$UDIR/$name.mp4" ] && [ -f "$DIR/$name.mp4" ]; then about="yours, replaces the built-in one"
+                elif [ -f "$UDIR/$name.mp4" ]; then about="yours"
+                else about="built in"
+                fi
+                printf '%s %-12s %s\n' "$mark" "$name" "$about"
             done
             echo "(* is the one picked)" ;;
         volume)
@@ -162,25 +219,28 @@ sound() {
         add) shift; add "$@" ;;
         remove)
             [ -n "$2" ] || { usage; exit 1; }
-            [ -f "$UDIR/$2.wav" ] || { echo "$2 is not one of yours, so it is not removed"; exit 1; }
-            rm -f "$UDIR/$2.wav" && echo "Removed $2" ;;
-        off) echo off > "$SAVE" || exit 1; echo "Boot sound off" ;;
+            [ -f "$UDIR/$2.mp4" ] || { echo "$2 is not one of yours, so it is not removed"; exit 1; }
+            rm -f "$UDIR/$2.mp4" && echo "Removed $2" ;;
+        off) echo off > "$SAVE" || exit 1; echo "Startup video off" ;;
+        mute) : > "$MUTESAVE" || exit 1; echo "Startup video muted (boot video unmute brings the sound back)" ;;
+        unmute) rm -f "$MUTESAVE"; echo "Startup video has its sound back" ;;
         on) pick=$BOOT_SOUND; [ "$pick" = off ] && pick=$FALLBACK
             echo "$pick" > "$SAVE" || exit 1
-            echo "Boot sound: $pick" ;;
+            echo "Startup video: $pick" ;;
         test) play "$(current)" ;;
         play) play "$(current)" ;;
         *[!a-z0-9_-]*) usage; exit 1 ;;
         *)
-            find_wav "$1" >/dev/null || { echo "No chime called $1. These are: $(names | tr '\n' ' ')"; exit 1; }
+            find_video "$1" >/dev/null || { echo "No video called $1. These are: $(names | tr '\n' ' ')"; exit 1; }
             echo "$1" > "$SAVE" || exit 1
-            echo "Boot sound: $1"
+            echo "Startup video: $1"
             play "$1" ;;
     esac
 }
 
 case ${1:-help} in
-    sound) shift; sound "$@" ;;
+    video) shift; startup "$@" ;;
+    sound) echo "boot sound is now boot video; the sound is part of the startup video"; exit 1 ;;
     help|-h|--help) usage ;;
     *) usage; exit 1 ;;
 esac

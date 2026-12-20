@@ -88,12 +88,36 @@ checks the board, that it is newer and the SHA-256 sum, installs it with
 `update --file`, removes the file and restarts. A file that fails is renamed
 to `.failed` so it is not tried every boot.
 
-Startup chimes work the same way. Every `.wav` in a `sounds` folder on the boot
-partition is added early in boot by `S06sounds` (the way `boot sound add` does it, into
-`/etc/feral/sounds`, which is kept across updates) and removed from the card. One that
-cannot be added is left alone and the reason is in `boot.log`. The built-in chimes are
-made by `board/common/sounds/make-chime.py` into `usr/share/feral/sounds`; to add one,
-add a preset to that script and run it from the repo root.
+Startup videos work the same way. Every `.mp4` in a `video` folder on the boot
+partition is added early in boot by `S06videos` (the way `boot video add` does it, into
+`/etc/feral/video`, which is kept across updates) and removed from the card. One that
+cannot be added is left alone and the reason is in `boot.log`.
+
+The startup video is any `.mp4`, played by ffmpeg (`boot video` in the image): the
+picture to the screen, scaled to fit, and the sound through ALSA at 44.1 kHz. It plays
+from `S02bootvideo`, right after `S01bootpic` has frozen the screen, and `S99zclear`
+waits for it to finish before clearing the screen.
+
+The four built-in videos are not stored in the repo. Each build makes them, in the post-build
+step, with `board/common/render-video.sh`, so changing a script or the logo is all it takes
+to change a video:
+
+| Video | Script | Notes |
+| --- | --- | --- |
+| `classic-ribbon` | `board/common/sounds/make-video.py` | the chime comes from `make-chime.py`; ends on the cat logo |
+| `classic-crt` | `board/common/sounds/make-crt.py` | its sound is made in the script; ends on the cat logo |
+| `andromeda` | `board/common/sounds/make-andromeda.py` | shows the first line of `VERSION` under the word, where the tagline was |
+| `sunbeam` | `board/common/sounds/make-sunbeam.py` | |
+
+All four play the same jingle, D F# A D F# going up, then E C# D to settle (eight notes): the same notes in the same order with the same gaps between them (the timing of the sunbeam video), each in its own sound (`JINGLE` and `JINGLE_AT` in `vidkit.py`, and the `ribbon` melody and coda in `make-chime.py`; `.github/check.sh` checks they agree). `andromeda` and `sunbeam` share `vidkit.py` and the word from `logo-parts/wordmark.png`. The
+build machine needs python3 with numpy, scipy and Pillow, ffmpeg and DejaVu Sans Mono (on
+Debian: `python3-numpy python3-scipy python3-pil ffmpeg fonts-dejavu-core`). Rendering all
+four takes about a minute and adds about 10 MB to the image. If the tools are missing the
+build stops and says which, or set `FERAL_SKIP_VIDEO=1` for a quick local build without the
+videos. Each script can also be run by hand: `--out FILE.mp4` picks where the video goes, and
+`--still T OUT.png` (all but `make-video.py`) writes one frame to look at. The classic videos
+start and end on `board/common/logo-parts/feral-logo.png`, so run `make-video.py` again if it
+changes (`make-video.py --check` checks it, and `.github/check.sh` runs it).
 
 PAW checks for releases once a day when WiFi is set up. `update on boot` also
 checks while booting, and `update off` stops all checking.
@@ -105,11 +129,18 @@ installing. To change it for the next release, replace
 fit 960x540; keep the bottom 70 pixels clear for the progress bar. After
 changing it in a local build, run `make feral-splash-rebuild all`.
 
-The boot logo works the same way: replace `board/common/boot-logo.png`. It is
-shown at its real size, up to 1280x720 (not transparent), and it is reduced to
-224 colours. It is not shown if the screen area is smaller than the picture,
-such as when booting with HDMI attached and a full-screen picture. After
-changing it in a local build, run `make linux-rebuild all`.
+The kernel's boot logo is `board/common/boot-logo.png`. It is plain black now, because the
+startup video does the showing, so it is only seen for a moment before the video starts, or
+if the video is off. The cat picture it used to be is kept in
+`board/common/logo-parts/feral-logo.png`: the videos use it as their finishing picture, and
+you can copy it over `boot-logo.png` to bring it back. It is made, not drawn by hand:
+`make-video.py --logo` takes `board/common/logo-parts/stage.png` (the picture without the
+cat's tail) and draws the tail on it, which lets the video draw the tail in any pose. Run
+`make-video.py` again after that. Any PNG works as the boot logo. It is shown at its real
+size, up to 1280x720 (not transparent), and it is reduced to 224 colours. It is not shown
+if the screen area is smaller than the picture, such as when booting with HDMI attached
+and a full-screen picture. After changing it in a local build, run
+`make linux-rebuild all`.
 
 Updates never change the bootloader or the boot script. Changes to those need
 the card flashing again.
@@ -135,7 +166,7 @@ verify patch applicability, and test.
 each file on what goes there and what the uConsole A06 puts in its own. Nothing in
 it is built. Copy it to `board/NAME`, write `configs/feral_NAME_defconfig` from the
 `defconfig.example` inside, and fill it in. What a board leaves out of its
-`board.conf` (battery numbers, startup chime, sound card, speaker equalizer) it
+`board.conf` (battery numbers, startup video, sound card, speaker equalizer) it
 simply goes without. `board/common` is shared by every board, so it must not name
 a chip, a codec or a card.
 

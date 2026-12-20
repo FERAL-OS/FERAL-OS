@@ -29,7 +29,7 @@ row gear        "power gears: eepy, loaf, zoomies"
 row battery     "battery level and low battery warnings"
 row diag        "print what is needed to work out a problem"
 row clock       "the screensaver: a clock that dims, moves, then turns the screen off"
-row boot        "the startup chime: pick one, or switch it off (boot sound)"
+row boot        "the startup video (any .mp4): add yours, pick one, mute it, or switch it off (boot video)"
 row speaker-eq  "equalizer for the speaker: tune it by ear, or switch it off"
 echo
 echo "Also: wifi, passwd, credits, reboot, poweroff"
