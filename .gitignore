@@ -1,3 +1,4 @@
 output/
 *.o
 *.ko
+__pycache__/
