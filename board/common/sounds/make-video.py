@@ -131,14 +131,14 @@ def smooth(a, s):
     return ndi.gaussian_filter(a.astype(float), s)
 
 
-def events(melody):
-    """Which letters each note lights: the seven letters spread evenly over the notes."""
-    n = len(melody)
-    out = []
-    for k, (start, _, _) in enumerate(melody):
-        for letter in range(round(k * 7 / n), round((k + 1) * 7 / n)):
-            out.append((start, letter))
-    return out
+def events(preset):
+    """Which letters each note lights: one note each for f e r a l, then the first note of the
+    coda lights O and S together, so the OS flashes as one thing."""
+    melody = preset["melody"]
+    assert len(melody) == 5, "one note for each of the letters f e r a l"
+    out = [(start, k) for k, (start, _, _) in enumerate(melody)]
+    start = preset["coda"][0][0]
+    return out + [(start, 5), (start, 6)]
 
 
 def last_note(preset):
@@ -186,7 +186,7 @@ def word_frames(preset, logo, style):
     bodies = [np.clip(smooth(m, 0.7), 0, 1)[..., None] for m in masks]
     halos = [smooth(m, 12)[..., None] for m in masks]
     allbody = np.clip(sum(b for b in bodies), 0, 1)
-    ev = events(preset["melody"])
+    ev = events(preset)
     end = last_note(preset) + preset.get("tail", TAIL)
     xs = (np.arange(bw) + bx)[None, :, None]
     sweep_start = max(s for s, _ in ev) + 0.15
@@ -242,7 +242,7 @@ def tail_frames(stage, n, begin, cycles):
 
 
 def frame_count(preset):
-    ev = events(preset["melody"])
+    ev = events(preset)
     return int(np.ceil((last_note(preset) + preset.get("tail", TAIL)) * FPS)) + 1
 
 
