@@ -153,7 +153,8 @@ play() {
     name=$1
     [ "$name" = off ] && return 0
     # a video that was removed: use the default rather than nothing
-    f=$(find_video "$name") || f=$(find_video "$FALLBACK") ||
+    # (and if the board's build left that one out too, the first one there is)
+    f=$(find_video "$name") || f=$(find_video "$FALLBACK") || f=$(find_video "$(names | head -n 1)") ||
         { echo "No videos in $DIR"; note "boot video: no video files"; return 1; }
     # at boot the screen is already frozen. By hand, freeze it for the length of the video.
     if [ -z "$BOOT_AT_BOOT" ] && command -v feral-splash >/dev/null 2>&1; then
@@ -216,7 +217,8 @@ startup() {
                 [ -f "$MUTESAVE" ] && echo "It is muted: boot video unmute brings the sound back"
                 echo "Others: $(names | grep -vx "$n" | tr '\n' ' ')"
             else
-                echo "Startup video: $n is gone, so $FALLBACK plays. Pick one with: boot video NAME"
+                other=$FALLBACK; find_video "$other" >/dev/null || other=$(names | head -n 1)
+                echo "Startup video: $n is gone, so ${other:-nothing} plays. Pick one with: boot video NAME"
                 echo "These are: $(names | tr '\n' ' ')"
             fi ;;
         list)

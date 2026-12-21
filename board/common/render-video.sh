@@ -35,9 +35,28 @@ version=$(head -n 1 "$root/VERSION" 2>/dev/null)
 mkdir -p "$out" || exit 1
 s=$here/videos
 echo "render-video: rendering the startup videos for ${version:-no version}"
-"$py" "$s/make-video.py" --out "$out/classic-ribbon.mp4" &&
-"$py" "$s/make-crt.py" --out "$out/classic-crt.mp4" &&
-"$py" "$s/make-galaxy.py" --version "$version" --out "$out/galaxy.mp4" &&
-"$py" "$s/make-sunbeam.py" --version "$version" --out "$out/sunbeam.mp4" &&
-"$py" "$s/make-win98.py" --version "$version" --out "$out/win98.mp4" || { echo "render-video: rendering failed" >&2; exit 1; }
-chmod 0644 "$out"/*.mp4
+# which ones this board wants: the VIDEO_ lines in its board.conf, which the board's overlay
+# has already put in the target. n leaves a video out; anything else, or no line, builds it.
+conf=$target/usr/lib/feral/board.conf
+want() {
+    (
+        # shellcheck disable=SC1090
+        [ ! -f "$conf" ] || . "$conf"
+        eval "[ \"\${$1:-y}\" != n ]"
+    )
+}
+# render NAME SETTING SCRIPT [ARGS...]
+render() {
+    name=$1 setting=$2 script=$3
+    shift 3
+    # the target directory is kept between builds, so clear out an earlier copy first
+    rm -f "$out/$name.mp4"
+    want "$setting" || { echo "render-video: leaving out $name ($setting=n)"; return 0; }
+    "$py" "$s/$script" "$@" --out "$out/$name.mp4" && chmod 0644 "$out/$name.mp4" ||
+        { echo "render-video: rendering $name failed" >&2; exit 1; }
+}
+render classic-ribbon VIDEO_CLASSIC_RIBBON make-video.py
+render classic-crt VIDEO_CLASSIC_CRT make-crt.py
+render galaxy VIDEO_GALAXY make-galaxy.py --version "$version"
+render sunbeam VIDEO_SUNBEAM make-sunbeam.py --version "$version"
+render win98 VIDEO_WIN98 make-win98.py --version "$version"
