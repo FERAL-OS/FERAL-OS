@@ -12,6 +12,7 @@ import re
 import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from scipy import ndimage
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vidkit as k
@@ -48,7 +49,17 @@ def main(doc,frames,out):
     k.run(doc,DUR,frames,audio,out,argv)
 
 
+def wordmark():
+    w=np.array(Image.open(k.WORD).convert('RGBA'))
+    parts,_=ndimage.label(w[...,3]>40)        # drop the stray specks around the letters
+    size=np.bincount(parts.ravel())
+    w[(size[parts]<200)&(parts>0),3]=0
+    w=Image.fromarray(w)
+    return w.crop(w.getbbox()).resize((460,100),Image.LANCZOS)
+
+
 def frames(version):
+    word=wordmark()
     rng=random.Random(3)
     stars=[(rng.randrange(320),rng.randrange(90),rng.choice([(255,255,255),(120,140,220)]),rng.random()*6) for _ in range(90)]
     blades=[(rng.randrange(320),rng.randrange(124,182),rng.randrange(3,13),rng.choice([-2,0,2]),rng.choice([(24,76,58),(36,102,70),(16,56,48)]),rng.random()*6) for _ in range(650)]
@@ -68,7 +79,13 @@ def frames(version):
         if t>5.8: d.text((160,173),"Do not make eye contact.",font=f(9,''),fill=(170,170,190),anchor='mm')
         if t>0.8:
             d.text((10,9),"PLANET FERAL",font=f(11),fill=(255,255,255)); d.text((10,23),version,font=f(9,''),fill=(150,170,230))
-        return up(i,t)
+        a=up(i,t)
+        shown=min(1.0,(t-7.2)/1.5)*min(1.0,(DUR-t)/0.6)    # the logo arrives at the end
+        if shown<=0: return a
+        out=Image.fromarray(a).convert('RGBA'); w=word.copy()
+        w.putalpha(word.getchannel('A').point(lambda v:int(v*shown)))
+        out.alpha_composite(w,(410,200))
+        return np.asarray(out.convert('RGB'))
     return at
 
 if __name__ == "__main__":
