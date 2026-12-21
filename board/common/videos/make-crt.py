@@ -34,7 +34,7 @@ NAME = "classic-crt"
 JINGLE = [587.33, 739.99, 880.00, 1174.66, 1479.98,
           1318.51, 1108.73, 1174.66]
 # and when each note comes, in seconds after the first one: the timing of the sunbeam video
-JINGLE_AT = [0.0, 0.45, 0.9, 1.4, 1.8, 2.4, 3.2, 4.0]
+JINGLE_AT = [0.0, 0.45, 0.9, 1.35, 1.8, 2.4, 3.2, 4.0]
 OUT = f"{NAME}.mp4"
 FPS = 30
 RATE = 44100

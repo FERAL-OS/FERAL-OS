@@ -37,6 +37,7 @@ if python3 -c "import numpy, scipy, PIL" 2>/dev/null; then
         python3 $s/make-win98.py --still 7.9 "$tmp/w.png" --version "0.0.0.0 Check" >/dev/null || bad "make-win98.py"
         python3 $s/make-documentary.py --still 7.9 "$tmp/d.png" --version "0.0.0.0 Check" >/dev/null || bad "make-documentary.py"
         python3 $s/make-electrician.py --still 8.0 "$tmp/e.png" --version "0.0.0.0 Check" >/dev/null || bad "make-electrician.py"
+        python3 $s/make-satire.py --still 12.0 "$tmp/t.png" --version "0.0.0.0 Check" >/dev/null || bad "make-satire.py"
         python3 $s/make-crt.py --still 6.0 "$tmp/c.png" >/dev/null || bad "make-crt.py"
         # every video plays the same jingle: the same eight notes in the same order and timing
         python3 - <<'PY' || bad "the startup videos do not all play the same jingle"

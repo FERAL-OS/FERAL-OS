@@ -103,7 +103,7 @@ from `S02bootvideo`, right after `S01bootpic` has frozen the screen, and `S99zcl
 waits for it to finish before clearing the screen, for up to 15 seconds after a 3 second pause.
 The built-in videos are 9.6 to 11.3 seconds long.
 
-The seven built-in videos are not stored in the repo. Each build makes them, in the post-build
+The eight built-in videos are not stored in the repo. Each build makes them, in the post-build
 step, with `board/common/render-video.sh`, so changing a script or the logo is all it takes
 to change a video:
 
@@ -116,14 +116,15 @@ to change a video:
 | `win98` | `board/common/videos/make-win98.py` | a retro 90s splash; the first line of `VERSION` is shown under the word |
 | `documentary` | `board/common/videos/make-documentary.py` | pixel art night scene; the first line of `VERSION` is shown under the title |
 | `electrician` | `board/common/videos/make-electrician.py` | pixel art dog, switch, lamp and calico cat; the version is shown under the logo |
+| `satire` | `board/common/videos/make-satire.py` | the galaxy as a film trailer played by strings, about 23 seconds; the version is shown under the logo |
 
 A board chooses which of these are built with the `VIDEO_` lines in its
 `rootfs-overlay/usr/lib/feral/board.conf` (`y` or `n`; a missing line means `y`).
 
-All seven play the same jingle, D F# A D F# going up, then E C# D to settle (eight notes): the same notes in the same order with the same gaps between them (the timing of the sunbeam video), each in its own sound (`JINGLE` and `JINGLE_AT` in `vidkit.py`, and the `ribbon` melody and coda in `make-chime.py`; `.github/check.sh` checks they agree). `galaxy`, `sunbeam` and `win98` share `vidkit.py` and the word from `logo-parts/wordmark.png`. The
+All eight play the same jingle, D F# A D F# going up, then E C# D to settle (eight notes): the same notes in the same order with the same gaps between them (the timing of the sunbeam video), each in its own sound (`JINGLE` and `JINGLE_AT` in `vidkit.py`, and the `ribbon` melody and coda in `make-chime.py`; `.github/check.sh` checks they agree). `galaxy`, `sunbeam` and `win98` share `vidkit.py` and the word from `logo-parts/wordmark.png`. The
 build machine needs python3 with numpy, scipy and Pillow, ffmpeg and DejaVu Sans Mono (on
 Debian: `python3-numpy python3-scipy python3-pil ffmpeg fonts-dejavu-core`). Rendering all
-seven takes about a minute and adds about 14 MB to the image. If the tools are missing the
+eight takes a few minutes and adds about 21 MB to the image. If the tools are missing the
 build stops and says which, or set `FERAL_SKIP_VIDEO=1` for a quick local build without the
 videos. Each script can also be run by hand: `--out FILE.mp4` picks where the video goes, and
 `--still T OUT.png` (all but `make-video.py`) writes one frame to look at. The classic videos

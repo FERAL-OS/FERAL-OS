@@ -25,7 +25,7 @@ ORANGE, CREAM, DIM = (255, 122, 0), (255, 236, 214), (150, 84, 26)
 JINGLE = [587.33, 739.99, 880.00, 1174.66, 1479.98,
           1318.51, 1108.73, 1174.66]
 # and when each note comes, in seconds after the first one: the timing of the sunbeam video
-JINGLE_AT = [0.0, 0.45, 0.9, 1.4, 1.8, 2.4, 3.2, 4.0]
+JINGLE_AT = [0.0, 0.45, 0.9, 1.35, 1.8, 2.4, 3.2, 4.0]
 
 
 def smooth(x):
@@ -192,7 +192,7 @@ def finish(x, fade_out=0.9, peak=0.6):
 
 # ---- encoding --------------------------------------------------------------
 
-def encode(frame_at, seconds, audio, out):
+def encode(frame_at, seconds, audio, out, crf=16, maxrate=None):
     """make the .mp4: H.264 and AAC, the same kind of file you could drop in yourself"""
     count = round(seconds * FPS)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
@@ -205,7 +205,7 @@ def encode(frame_at, seconds, audio, out):
             w.writeframes(audio.tobytes())
         cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
                "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-i", wav,
-               "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-profile:v", "high",
+               "-c:v", "libx264", "-preset", "medium", "-crf", str(crf), *(["-maxrate", maxrate, "-bufsize", maxrate] if maxrate else []), "-profile:v", "high",
                "-level", "4.0", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
                "-ar", str(RATE), "-ac", "2", "-movflags", "+faststart",
                "-t", f"{count / FPS:.3f}", out]
@@ -221,7 +221,7 @@ def encode(frame_at, seconds, audio, out):
     print(f"wrote {out}: {count} frames, {count / FPS:.1f} s, {os.path.getsize(out) // 1024} KB")
 
 
-def run(doc, seconds, make_frames, make_audio, default_out, argv):
+def run(doc, seconds, make_frames, make_audio, default_out, argv, **quality):
     """the command line the two videos share"""
     import sys
     args = list(argv)
@@ -242,7 +242,7 @@ def run(doc, seconds, make_frames, make_audio, default_out, argv):
         Image.fromarray(frame_at(float(args[1]))).save(args[2])
         print(f"wrote {args[2]}")
         return
-    encode(frame_at, seconds, make_audio(), out)
+    encode(frame_at, seconds, make_audio(), out, **quality)
 
 
 def clean(version):
