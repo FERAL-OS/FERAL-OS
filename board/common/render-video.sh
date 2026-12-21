@@ -60,3 +60,4 @@ render classic-crt VIDEO_CLASSIC_CRT make-crt.py
 render galaxy VIDEO_GALAXY make-galaxy.py --version "$version"
 render sunbeam VIDEO_SUNBEAM make-sunbeam.py --version "$version"
 render win98 VIDEO_WIN98 make-win98.py --version "$version"
+render documentary VIDEO_DOCUMENTARY make-documentary.py --version "$version"
