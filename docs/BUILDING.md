@@ -103,7 +103,7 @@ from `S02bootvideo`, right after `S01bootpic` has frozen the screen, and `S99zcl
 waits for it to finish before clearing the screen, for up to 15 seconds after a 3 second pause.
 The built-in videos are 9.6 to 11.3 seconds long.
 
-The four built-in videos are not stored in the repo. Each build makes them, in the post-build
+The five built-in videos are not stored in the repo. Each build makes them, in the post-build
 step, with `board/common/render-video.sh`, so changing a script or the logo is all it takes
 to change a video:
 
@@ -113,11 +113,12 @@ to change a video:
 | `classic-crt` | `board/common/videos/make-crt.py` | its sound is made in the script; ends on the cat logo |
 | `galaxy` | `board/common/videos/make-galaxy.py` | a barred spiral (SBb) galaxy; the first line of `VERSION` is shown under the word |
 | `sunbeam` | `board/common/videos/make-sunbeam.py` | inspired by the PS3 startup; the first line of `VERSION` is shown under the word |
+| `win98` | `board/common/videos/make-win98.py` | a retro 90s setup window; the first line of `VERSION` is shown in its status bar |
 
-All four play the same jingle, D F# A D F# going up, then E C# D to settle (eight notes): the same notes in the same order with the same gaps between them (the timing of the sunbeam video), each in its own sound (`JINGLE` and `JINGLE_AT` in `vidkit.py`, and the `ribbon` melody and coda in `make-chime.py`; `.github/check.sh` checks they agree). `galaxy` and `sunbeam` share `vidkit.py` and the word from `logo-parts/wordmark.png`. The
+All five play the same jingle, D F# A D F# going up, then E C# D to settle (eight notes): the same notes in the same order with the same gaps between them (the timing of the sunbeam video), each in its own sound (`JINGLE` and `JINGLE_AT` in `vidkit.py`, and the `ribbon` melody and coda in `make-chime.py`; `.github/check.sh` checks they agree). `galaxy`, `sunbeam` and `win98` share `vidkit.py` and the word from `logo-parts/wordmark.png`. The
 build machine needs python3 with numpy, scipy and Pillow, ffmpeg and DejaVu Sans Mono (on
 Debian: `python3-numpy python3-scipy python3-pil ffmpeg fonts-dejavu-core`). Rendering all
-four takes about a minute and adds about 11 MB to the image. If the tools are missing the
+five takes about a minute and adds about 11 MB to the image. If the tools are missing the
 build stops and says which, or set `FERAL_SKIP_VIDEO=1` for a quick local build without the
 videos. Each script can also be run by hand: `--out FILE.mp4` picks where the video goes, and
 `--still T OUT.png` (all but `make-video.py`) writes one frame to look at. The classic videos
