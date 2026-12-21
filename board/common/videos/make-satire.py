@@ -88,11 +88,17 @@ def space_dog():
     """the dog, in a helmet"""
     img = Image.new("RGBA", (320, 180), (0, 0, 0, 0))
     _electrician().dog(ImageDraw.Draw(img), 2.35)
+    # no collar in space: the helmet's ring is there, so paint the red line out in the coat colour
+    pix = np.array(img)
+    pix[(pix[..., :3] == (214, 60, 60)).all(axis=-1)] = (190, 128, 74, 255)
+    img = Image.fromarray(pix)
+    # a round bubble about the head, cut off at the neck, where the ring sits square to the neck
     glass = Image.new("RGBA", img.size, (0, 0, 0, 0))
     g = ImageDraw.Draw(glass)
-    g.ellipse([34, 114, 62, 140], fill=(150, 200, 255, 60), outline=(235, 240, 250, 255))
-    g.line([(39, 122), (42, 118)], fill=(255, 255, 255, 220))
-    g.rectangle([48, 138, 62, 140], fill=(200, 205, 220, 255))          # collar ring
+    g.ellipse([35, 113, 61, 139], fill=(150, 200, 255, 60), outline=(235, 240, 250, 255))
+    g.polygon([(68, 119), (41, 146), (68, 146)], fill=(0, 0, 0, 0))       # nothing past the ring
+    g.line([(39, 122), (43, 117)], fill=(255, 255, 255, 220))
+    g.line([(61, 126), (48, 139)], fill=(200, 205, 220, 255), width=3)    # the ring, on the slant
     img.alpha_composite(glass)
     img = img.crop(img.getbbox())
     return img.resize((img.width * 5, img.height * 5), Image.NEAREST)
